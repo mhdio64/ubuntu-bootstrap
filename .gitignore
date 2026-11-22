@@ -7,6 +7,7 @@
 # Secrets and private keys (NEVER commit private keys or vault passwords)
 .vault_pass
 *.key
+*password*
 files/ssh_keys/ansible_admin
 !files/ssh_keys/*.pub
 !files/ssh_keys/ansible_admin.pub
