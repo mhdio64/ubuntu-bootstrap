@@ -1,0 +1,57 @@
+---
+- name: Ensure sshd_config.d directory exists
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Remove conflicting cloud-init sshd override if present
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d/50-cloud-init.conf
+    state: absent
+  notify: Restart ssh
+
+- name: Deploy hardened SSH daemon configuration
+  ansible.builtin.template:
+    src: sshd_hardened.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-hardened.conf
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart ssh
+
+- name: Validate sshd configuration syntax before restart
+  ansible.builtin.command:
+    cmd: /usr/sbin/sshd -t
+  changed_when: false
+
+- name: Flush handlers to immediately apply SSH hardening
+  ansible.builtin.meta: flush_handlers
+
+- name: Anti-Lockout Verification - Ensure SSH port remains reachable
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host | default(inventory_hostname) }}"
+    port: "{{ ssh_port }}"
+    search_regex: OpenSSH
+    delay: 1
+    timeout: 15
+  delegate_to: localhost
+  become: false
+
+- name: Anti-Lockout Verification - Validate key authentication for automation user
+  ansible.builtin.command:
+    cmd: >
+      ssh -o BatchMode=yes
+          -o StrictHostKeyChecking=no
+          -o ConnectTimeout=5
+          -i {{ ansible_private_key_file }}
+          -p {{ ssh_port }}
+          {{ ansible_user }}@{{ ansible_host | default(inventory_hostname) }}
+          'echo SSH_CONNECTION_VERIFIED'
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  register: ssh_anti_lockout_check
+  failed_when: "'SSH_CONNECTION_VERIFIED' not in ssh_anti_lockout_check.stdout"

@@ -1,0 +1,45 @@
+---
+# Test environment group variables
+env: test
+ansible_python_interpreter: /usr/bin/python3
+
+# Bootstrap initial connection settings (used by bootstrap.yml)
+bootstrap_initial_user: dev
+bootstrap_initial_port: 22
+
+# Automation user configuration
+automation_user: ansible-admin
+automation_user_groups:
+  - sudo
+automation_user_ssh_public_key_file: files/ssh_keys/ansible_admin.pub
+
+# Base system & NTP
+timezone: UTC
+timesyncd_ntp_servers:
+  - 0.ubuntu.pool.ntp.org
+  - 1.ubuntu.pool.ntp.org
+  - time.cloudflare.com
+  - time.google.com
+
+# SSH Hardening
+ssh_port: 22
+ssh_permit_root_login: "no"
+ssh_password_authentication: "no"
+
+# Firewall (UFW)
+ufw_default_input_policy: deny
+ufw_default_output_policy: allow
+ufw_allowed_ports:
+  - port: "{{ ssh_port }}"
+    proto: tcp
+    comment: "SSH daemon"
+
+# Security (Fail2ban & Auditd)
+fail2ban_bantime: 1h
+fail2ban_findtime: 10m
+fail2ban_maxretry: 5
+fail2ban_bantime_increment: true
+
+# Unattended Upgrades
+unattended_automatic_reboot: false
+unattended_reboot_time: "03:30"

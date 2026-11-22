@@ -1,0 +1,18 @@
+---
+# Defaults for system role
+system_timezone: "{{ timezone | default('UTC') }}"
+system_timesyncd_ntp_servers: "{{ timesyncd_ntp_servers | default(['0.ubuntu.pool.ntp.org', '1.ubuntu.pool.ntp.org', 'time.cloudflare.com', 'time.google.com']) }}"
+system_base_packages:
+  - curl
+  - wget
+  - htop
+  - iotop
+  - iftop
+  - jq
+  - tmux
+  - git
+  - net-tools
+  - dnsutils
+  - vim
+  - unzip
+  - systemd-timesyncd

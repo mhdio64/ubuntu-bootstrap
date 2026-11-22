@@ -1,0 +1,8 @@
+---
+- name: Reload sysctl
+  ansible.builtin.command:
+    cmd: sysctl --system
+
+- name: Load audit rules
+  ansible.builtin.command:
+    cmd: augenrules --load

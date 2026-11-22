@@ -1,0 +1,20 @@
+# Ansible artifacts
+*.retry
+.ansible/
+.cache/
+*.log
+
+# Secrets and private keys (NEVER commit private keys or vault passwords)
+.vault_pass
+*.key
+files/ssh_keys/ansible_admin
+!files/ssh_keys/*.pub
+!files/ssh_keys/ansible_admin.pub
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local scratch and temp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,39 @@
+---
+- name: Set system timezone to UTC
+  block:
+    - name: Write /etc/timezone
+      ansible.builtin.copy:
+        dest: /etc/timezone
+        content: "{{ system_timezone }}\n"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Link /etc/localtime to zoneinfo
+      ansible.builtin.file:
+        src: "/usr/share/zoneinfo/{{ system_timezone }}"
+        dest: /etc/localtime
+        state: link
+        force: true
+
+- name: Configure systemd-timesyncd NTP synchronization
+  ansible.builtin.template:
+    src: timesyncd.conf.j2
+    dest: /etc/systemd/timesyncd.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart systemd-timesyncd
+
+- name: Ensure systemd-timesyncd service is enabled and started
+  ansible.builtin.systemd:
+    name: systemd-timesyncd
+    state: started
+    enabled: true
+
+- name: Install essential baseline diagnostic and troubleshooting utilities
+  ansible.builtin.apt:
+    name: "{{ system_base_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600

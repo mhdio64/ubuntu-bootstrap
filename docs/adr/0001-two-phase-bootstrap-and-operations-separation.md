@@ -1,0 +1,3 @@
+# Two-Phase Bootstrap and Operations Lifecycle Separation
+
+Raw servers arrive with disparate initial access states (root with password, temporary cloud-init users, or varied SSH keys), which makes unified execution fragile. We decided to split execution into a one-time `bootstrap.yml` phase that provisions a dedicated non-root automation user with SSH key authentication and passwordless sudo, followed by an ongoing `site.yml` operations phase that runs exclusively as that automation user with root and password authentication completely disabled. This guarantees clean privilege isolation, prevents credentials drift, and establishes an immutable access contract for all subsequent configurations.

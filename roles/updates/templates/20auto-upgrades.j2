@@ -1,0 +1,4 @@
+// Managed by Ansible (ubuntu-bootstrap - Auto Upgrades)
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "{{ updates_auto_clean_interval }}";

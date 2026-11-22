@@ -1,0 +1,20 @@
+# Managed by Ansible (ubuntu-bootstrap - Fail2ban)
+[DEFAULT]
+bantime = {{ fail2ban_bantime }}
+findtime = {{ fail2ban_findtime }}
+maxretry = {{ fail2ban_maxretry }}
+backend = {{ fail2ban_backend }}
+banaction = ufw
+banaction_allports = ufw
+
+{% if fail2ban_bantime_increment %}
+bantime.increment = true
+bantime.factor = 2
+bantime.formula = ban.Time * (1<<(ban.Count if ban.Count<20 else 20)) * ban.Factor
+{% endif %}
+
+[sshd]
+enabled = true
+port = {{ ssh_port | default(22) }}
+backend = systemd
+maxretry = {{ fail2ban_maxretry }}

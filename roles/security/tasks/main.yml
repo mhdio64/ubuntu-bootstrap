@@ -1,0 +1,60 @@
+---
+- name: Deploy kernel sysctl security hardening parameters
+  ansible.builtin.template:
+    src: 99-security-hardening.conf.j2
+    dest: /etc/sysctl.d/99-security-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload sysctl
+
+- name: Deploy kernel filesystem and network module blacklists
+  ansible.builtin.template:
+    src: blacklist-security.conf.j2
+    dest: /etc/modprobe.d/blacklist-security.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install AppArmor security packages
+  ansible.builtin.apt:
+    name:
+      - apparmor
+      - apparmor-utils
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: security_apparmor_enabled | bool
+
+- name: Ensure AppArmor service is enabled and started
+  ansible.builtin.service:
+    name: apparmor
+    state: started
+    enabled: true
+  when: security_apparmor_enabled | bool
+
+- name: Install Auditd auditing packages
+  ansible.builtin.apt:
+    name:
+      - auditd
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: security_auditd_enabled | bool
+
+- name: Deploy hardened Auditd rule definitions
+  ansible.builtin.template:
+    src: 99-hardened.rules.j2
+    dest: /etc/audit/rules.d/99-hardened.rules
+    owner: root
+    group: root
+    mode: "0640"
+  notify: Load audit rules
+  when: security_auditd_enabled | bool
+
+- name: Ensure Auditd service is enabled and running
+  ansible.builtin.service:
+    name: auditd
+    state: started
+    enabled: true
+  when: security_auditd_enabled | bool

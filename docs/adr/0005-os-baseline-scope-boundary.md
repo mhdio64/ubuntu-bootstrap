@@ -1,0 +1,3 @@
+# OS-Level Baseline Scope Boundary
+
+Coupling application runtimes (such as Docker, containerd, Kubernetes, or web servers) into the base provisioning layer creates dependency bloat, introduces conflicting firewall/sysctl requirements, and reduces repository reusability across diverse workload profiles. We decided to strictly confine this repository to base operating system provisioning, user management, and security hardening, explicitly excluding all application-layer services. This establishes a clean, predictable, and reusable OS baseline that higher-level deployment repositories can reliably inherit.

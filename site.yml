@@ -1,0 +1,11 @@
+---
+- name: Apply Baseline System Configuration and Hardening
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - role: system
+    - role: ssh
+    - role: firewall
+    - role: security
+    - role: updates

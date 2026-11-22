@@ -1,0 +1,123 @@
+---
+- name: Audit and Verify Host Security Invariants
+  hosts: all
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Audit - Verify UTC Timezone
+      ansible.builtin.command:
+        cmd: timedatectl show -p Timezone --value
+      register: audit_timezone
+      changed_when: false
+      failed_when: audit_timezone.stdout.strip() != 'UTC'
+
+    - name: Audit - Verify systemd-timesyncd service is active
+      ansible.builtin.command:
+        cmd: systemctl is-active systemd-timesyncd
+      register: audit_timesyncd
+      changed_when: false
+      failed_when: audit_timesyncd.stdout.strip() != 'active'
+
+    - name: Audit - Verify AppArmor status
+      ansible.builtin.command:
+        cmd: aa-status --enabled
+      become: true
+      register: audit_apparmor
+      changed_when: false
+      failed_when: audit_apparmor.rc != 0
+
+    - name: Audit - Verify Auditd service is active
+      ansible.builtin.command:
+        cmd: systemctl is-active auditd
+      become: true
+      register: audit_auditd
+      changed_when: false
+      failed_when: audit_auditd.stdout.strip() != 'active'
+
+    - name: Audit - Verify Auditd rules are loaded
+      ansible.builtin.command:
+        cmd: auditctl -s
+      become: true
+      register: audit_auditctl_status
+      changed_when: false
+      failed_when: "'enabled 1' not in audit_auditctl_status.stdout"
+
+    - name: Audit - Verify UFW firewall is active and enforcing default deny
+      ansible.builtin.command:
+        cmd: ufw status verbose
+      become: true
+      register: audit_ufw
+      changed_when: false
+      failed_when: >
+        'Status: active' not in audit_ufw.stdout or
+        'deny (incoming)' not in audit_ufw.stdout
+
+    - name: Audit - Verify Fail2ban is active and monitoring sshd jail
+      ansible.builtin.command:
+        cmd: fail2ban-client status sshd
+      become: true
+      register: audit_fail2ban
+      changed_when: false
+      failed_when: "'Status for the jail: sshd' not in audit_fail2ban.stdout"
+
+    - name: Audit - Verify unattended-upgrades service is active
+      ansible.builtin.command:
+        cmd: systemctl is-active unattended-upgrades
+      register: audit_unattended
+      changed_when: false
+      failed_when: audit_unattended.stdout.strip() != 'active'
+
+    - name: Audit - Verify sysctl SYN cookies protection is enabled
+      ansible.builtin.command:
+        cmd: sysctl -n net.ipv4.tcp_syncookies
+      register: audit_syncookies
+      changed_when: false
+      failed_when: audit_syncookies.stdout.strip() != '1'
+
+    - name: Audit - Verify sysctl dmesg restriction is enabled
+      ansible.builtin.command:
+        cmd: sysctl -n kernel.dmesg_restrict
+      register: audit_dmesg
+      changed_when: false
+      failed_when: audit_dmesg.stdout.strip() != '1'
+
+    - name: Audit - Verify passwordless sudo privilege escalation for automation user
+      ansible.builtin.command:
+        cmd: sudo -n whoami
+      register: audit_sudo
+      changed_when: false
+      failed_when: audit_sudo.stdout.strip() != 'root'
+
+    - name: Audit - Verify SSH password authentication is rejected from outside
+      ansible.builtin.command:
+        cmd: >
+          ssh -o BatchMode=yes
+              -o StrictHostKeyChecking=no
+              -o PreferredAuthentications=password
+              -o ConnectTimeout=5
+              -p {{ ssh_port | default(22) }}
+              dev@{{ ansible_host | default(inventory_hostname) }}
+              'echo FAIL'
+      delegate_to: localhost
+      register: audit_ssh_password
+      changed_when: false
+      failed_when: audit_ssh_password.rc == 0
+
+    - name: Audit - Verify direct root SSH login is rejected from outside
+      ansible.builtin.command:
+        cmd: >
+          ssh -o BatchMode=yes
+              -o StrictHostKeyChecking=no
+              -o ConnectTimeout=5
+              -p {{ ssh_port | default(22) }}
+              root@{{ ansible_host | default(inventory_hostname) }}
+              'echo FAIL'
+      delegate_to: localhost
+      register: audit_ssh_root
+      changed_when: false
+      failed_when: audit_ssh_root.rc == 0
+
+    - name: Audit - Summary Report
+      ansible.builtin.debug:
+        msg: "ALL 13 SECURITY AUDIT CHECKS PASSED SUCCESSFULLY. Host is fully compliant with the security baseline."

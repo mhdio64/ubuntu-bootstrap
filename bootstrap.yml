@@ -1,0 +1,7 @@
+---
+- name: Bootstrap Automation User and Initial Access
+  hosts: all
+  gather_facts: false
+  become: true
+  roles:
+    - role: bootstrap

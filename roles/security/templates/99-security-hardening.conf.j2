@@ -1,0 +1,4 @@
+# Managed by Ansible (ubuntu-bootstrap - Security Hardening)
+{% for key, value in security_sysctl_settings.items() %}
+{{ key }} = {{ value }}
+{% endfor %}

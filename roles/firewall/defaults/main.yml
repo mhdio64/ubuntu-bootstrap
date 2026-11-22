@@ -1,0 +1,19 @@
+---
+# Defaults for firewall role
+ufw_default_input_policy: deny
+ufw_default_output_policy: allow
+ufw_default_forward_policy: deny
+ufw_logging: "on"
+ufw_state: enabled
+
+ufw_allowed_ports:
+  - port: "{{ ssh_port | default(22) }}"
+    proto: tcp
+    comment: "SSH daemon"
+
+fail2ban_enabled: true
+fail2ban_bantime: 1h
+fail2ban_findtime: 10m
+fail2ban_maxretry: 5
+fail2ban_bantime_increment: true
+fail2ban_backend: systemd

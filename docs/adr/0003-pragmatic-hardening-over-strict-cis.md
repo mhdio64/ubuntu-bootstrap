@@ -1,0 +1,3 @@
+# Pragmatic Production Hardening Over Strict CIS Benchmarks
+
+Strict CIS Level 2 compliance introduces severe operational fragility by disabling standard diagnostic subsystems, breaking common application dependencies, and complicating container runtimes. We decided to adopt a pragmatic defense-in-depth baseline: hardening sysctl network and kernel parameters, disabling obsolete filesystem modules, enforcing AppArmor, configuring auditd for sensitive file watching, and cleaning extraneous packages. This delivers high security assurance while preserving maintainability and operational agility on production servers.

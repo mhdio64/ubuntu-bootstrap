@@ -1,0 +1,7 @@
+---
+# Defaults for updates role
+updates_automatic_reboot: "{{ unattended_automatic_reboot | default(false) }}"
+updates_reboot_time: "{{ unattended_reboot_time | default('03:30') }}"
+updates_auto_clean_interval: 7
+updates_remove_unused_dependencies: true
+updates_remove_unused_kernel_packages: true

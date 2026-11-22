@@ -1,0 +1,50 @@
+---
+- name: Install UFW and Fail2ban packages
+  ansible.builtin.apt:
+    name:
+      - ufw
+      - fail2ban
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure SSH and allowed ingress ports are permitted in UFW BEFORE enabling
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port | string }}"
+    proto: "{{ item.proto | default('tcp') }}"
+    comment: "{{ item.comment | default('Allowed by Ansible') }}"
+  loop: "{{ ufw_allowed_ports }}"
+
+- name: Configure UFW default incoming policy
+  community.general.ufw:
+    direction: incoming
+    default: "{{ ufw_default_input_policy }}"
+
+- name: Configure UFW default outgoing policy
+  community.general.ufw:
+    direction: outgoing
+    default: "{{ ufw_default_output_policy }}"
+
+- name: Configure UFW logging level
+  community.general.ufw:
+    logging: "{{ ufw_logging }}"
+
+- name: Ensure UFW firewall is enabled and active
+  community.general.ufw:
+    state: "{{ ufw_state }}"
+
+- name: Deploy hardened Fail2ban configuration
+  ansible.builtin.template:
+    src: fail2ban_jail.local.j2
+    dest: /etc/fail2ban/jail.d/00-hardened.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart fail2ban
+
+- name: Ensure Fail2ban service is enabled and started
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: true

@@ -1,0 +1,41 @@
+# Ubuntu Server Bootstrap & Hardening
+
+This context defines the foundational bootstrapping, security hardening, access management, and maintenance automation for production Ubuntu servers using Ansible.
+
+## Language
+
+**Bootstrap Phase**:
+The initial, one-time playbook (`bootstrap.yml`) executed with raw or root credentials to provision the dedicated automation user, deploy SSH public keys, configure sudo privileges, and prepare the host for management.
+_Avoid_: Provisioning, initial setup, raw configuration
+
+**Operations Phase**:
+The ongoing, idempotent configuration playbook (`site.yml`) executed strictly via the automation user to enforce security policies, firewall rules, kernel parameters, and system maintenance.
+_Avoid_: Deploy, runtime, daily run
+
+**Automation User**:
+A dedicated, non-root system user (`ansible-admin`) created exclusively for automated configuration management with SSH key authentication and passwordless sudo access.
+_Avoid_: Root user, deployer, admin account
+
+**Pragmatic Hardening**:
+A balanced, production-ready security baseline combining kernel sysctl tuning, AppArmor enforcement, audit logging, and service minimization without the operational fragility of dogmatic compliance benchmarks.
+_Avoid_: Strict CIS Level 2, lockdown, security overkill
+
+**Anti-Lockout Mechanism**:
+A validation sequence and verification check executed before severing legacy access (such as root login or password authentication) or reloading firewall rules to guarantee SSH connectivity remains unbroken.
+_Avoid_: Fallback script, failsafe bypass
+
+**Composable Role**:
+A self-contained, single-responsibility Ansible role within `roles/` providing explicit `defaults/main.yml`, isolated tasks, and dedicated handlers that can be tested independently.
+_Avoid_: Sub-playbook, task list, monolithic role
+
+**Cryptographic Baseline**:
+The enforced configuration of modern, cryptographically robust SSH key exchanges, ciphers, and MAC algorithms (such as ed25519, chacha20-poly1305, curve25519-sha256) that explicitly deprecates weak or legacy algorithms.
+_Avoid_: Cipher tweak, SSH settings
+
+**Verification Playbook**:
+A non-mutating audit playbook (`verify.yml`) that validates compliance with the security baseline (e.g. testing rejected password login, active firewall, running auditd, UTC clock sync) without modifying host state.
+_Avoid_: Healthcheck script, smoke test
+
+**Scope Boundary**:
+The explicit architectural restriction confining this repository strictly to OS-level configuration, security hardening, and baseline maintenance, leaving application runtimes and container orchestrators to downstream automation.
+_Avoid_: Project scope, boundary cut

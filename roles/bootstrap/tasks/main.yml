@@ -1,0 +1,31 @@
+---
+- name: Ensure target administrative groups exist
+  ansible.builtin.group:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ bootstrap_automation_user_groups }}"
+
+- name: Create dedicated automation user
+  ansible.builtin.user:
+    name: "{{ bootstrap_automation_user }}"
+    shell: "{{ bootstrap_automation_user_shell }}"
+    groups: "{{ bootstrap_automation_user_groups }}"
+    append: true
+    create_home: true
+    state: present
+
+- name: Deploy authorized SSH public key for automation user
+  ansible.posix.authorized_key:
+    user: "{{ bootstrap_automation_user }}"
+    state: present
+    key: "{{ lookup('file', bootstrap_automation_ssh_public_key_file) }}"
+    exclusive: false
+
+- name: Configure passwordless sudo drop-in for automation user
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/{{ bootstrap_sudoers_file_name }}"
+    content: "{{ bootstrap_automation_user }} ALL=(ALL) NOPASSWD:ALL\n"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "/usr/sbin/visudo -cf %s"

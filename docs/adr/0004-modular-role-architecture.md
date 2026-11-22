@@ -1,0 +1,3 @@
+# Modular Six-Role Repository Architecture
+
+Monolithic playbooks or overly granular micro-tasks reduce maintainability, obscure dependency flow, and make isolated testing difficult. We decided to structure the repository into six focused, composable roles under `roles/` (`bootstrap`, `system`, `ssh`, `firewall`, `security`, `updates`), each encapsulating its own variables, tasks, and handlers with explicit defaults in `defaults/main.yml`. This decouples initial provisioning from recurring security policy enforcement, preserves readability, and enables deterministic, role-level unit testing and linting.
