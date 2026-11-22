@@ -1,0 +1,3 @@
+# Transactional SSH Access Hardening with Automated Rollback
+
+Hardening remote SSH configurations carries catastrophic failure severity: an erroneous cipher, port mismatch, or syntax mistake causes irrecoverable administrative lockout. We decided to structure the SSH access module as a self-healing atomic transaction using native Ansible `block/rescue` patterns that backup current working configurations, deploy and test candidate files, verify live key and password authentication against the running socket, and automatically revert to the backup configuration on probe failure. This internalizes all verification and recovery mechanics behind a small, declarative interface, guaranteeing unbreakable administrative access without relying on manual out-of-band recovery.

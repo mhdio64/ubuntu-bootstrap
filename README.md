@@ -144,3 +144,4 @@ See [`docs/adr/`](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs
 - [ADR-0003: Pragmatic Production Hardening Over Strict CIS Benchmarks](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0003-pragmatic-hardening-over-strict-cis.md)
 - [ADR-0004: Modular Six-Role Repository Architecture](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0004-modular-role-architecture.md)
 - [ADR-0005: OS-Level Baseline Scope Boundary](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0005-os-baseline-scope-boundary.md)
+- [ADR-0006: Transactional SSH Access Hardening with Automated Rollback](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0006-transactional-ssh-access-hardening.md)

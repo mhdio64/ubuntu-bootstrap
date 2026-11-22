@@ -32,6 +32,10 @@ _Avoid_: Sub-playbook, task list, monolithic role
 The enforced configuration of modern, cryptographically robust SSH key exchanges, ciphers, and MAC algorithms (such as ed25519, chacha20-poly1305, curve25519-sha256) that explicitly deprecates weak or legacy algorithms.
 _Avoid_: Cipher tweak, SSH settings
 
+**Transactional Access Hardening**:
+An atomic configuration workflow within the SSH access module that encapsulates candidate deployment, multi-vector authentication probes, and automatic rollback into a single failure-isolated block to eliminate administrative lockout risks.
+_Avoid_: Safe reload, rollback script, manual recovery
+
 **Verification Playbook**:
 A non-mutating audit playbook (`verify.yml`) that validates compliance with the security baseline (e.g. testing rejected password login, active firewall, running auditd, UTC clock sync) without modifying host state.
 _Avoid_: Healthcheck script, smoke test

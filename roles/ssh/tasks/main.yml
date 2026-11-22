@@ -7,51 +7,109 @@
     group: root
     mode: "0755"
 
-- name: Remove conflicting cloud-init sshd override if present
-  ansible.builtin.file:
-    path: /etc/ssh/sshd_config.d/50-cloud-init.conf
-    state: absent
-  notify: Restart ssh
+- name: Check if existing hardened SSH configuration exists
+  ansible.builtin.stat:
+    path: /etc/ssh/sshd_config.d/00-hardened.conf
+  register: ssh_existing_config
 
-- name: Deploy hardened SSH daemon configuration
-  ansible.builtin.template:
-    src: sshd_hardened.conf.j2
-    dest: /etc/ssh/sshd_config.d/00-hardened.conf
-    owner: root
-    group: root
+- name: Create temporary backup of current working SSH configuration
+  ansible.builtin.copy:
+    src: /etc/ssh/sshd_config.d/00-hardened.conf
+    dest: /etc/ssh/sshd_config.d/00-hardened.conf.bak
+    remote_src: true
     mode: "0600"
-  notify: Restart ssh
+  when: ssh_existing_config.stat.exists
 
-- name: Validate sshd configuration syntax before restart
-  ansible.builtin.command:
-    cmd: /usr/sbin/sshd -t
-  changed_when: false
+- name: Transactional SSH Hardening and Verification Block
+  block:
+    - name: Remove conflicting cloud-init sshd override if present
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/50-cloud-init.conf
+        state: absent
 
-- name: Flush handlers to immediately apply SSH hardening
-  ansible.builtin.meta: flush_handlers
+    - name: Deploy hardened SSH daemon configuration
+      ansible.builtin.template:
+        src: sshd_hardened.conf.j2
+        dest: /etc/ssh/sshd_config.d/00-hardened.conf
+        owner: root
+        group: root
+        mode: "0600"
 
-- name: Anti-Lockout Verification - Ensure SSH port remains reachable
-  ansible.builtin.wait_for:
-    host: "{{ ansible_host | default(inventory_hostname) }}"
-    port: "{{ ssh_port }}"
-    search_regex: OpenSSH
-    delay: 1
-    timeout: 15
-  delegate_to: localhost
-  become: false
+    - name: Validate sshd configuration syntax before restart
+      ansible.builtin.command:
+        cmd: /usr/sbin/sshd -t
+      changed_when: false
 
-- name: Anti-Lockout Verification - Validate key authentication for automation user
-  ansible.builtin.command:
-    cmd: >
-      ssh -o BatchMode=yes
-          -o StrictHostKeyChecking=no
-          -o ConnectTimeout=5
-          -i {{ ansible_private_key_file }}
-          -p {{ ssh_port }}
-          {{ ansible_user }}@{{ ansible_host | default(inventory_hostname) }}
-          'echo SSH_CONNECTION_VERIFIED'
-  delegate_to: localhost
-  become: false
-  changed_when: false
-  register: ssh_anti_lockout_check
-  failed_when: "'SSH_CONNECTION_VERIFIED' not in ssh_anti_lockout_check.stdout"
+    - name: Restart ssh service to apply configuration
+      ansible.builtin.service:
+        name: "{{ ssh_service_name }}"
+        state: restarted
+
+    - name: Transactional Probe - Ensure SSH socket is listening
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host | default(inventory_hostname) }}"
+        port: "{{ ssh_port }}"
+        search_regex: OpenSSH
+        delay: 1
+        timeout: 15
+      delegate_to: localhost
+      become: false
+
+    - name: Transactional Probe - Validate key authentication succeeds
+      ansible.builtin.command:
+        cmd: >
+          ssh -o BatchMode=yes
+              -o StrictHostKeyChecking=no
+              -o ConnectTimeout=5
+              -i {{ ansible_private_key_file }}
+              -p {{ ssh_port }}
+              {{ ansible_user }}@{{ ansible_host | default(inventory_hostname) }}
+              'echo KEY_AUTH_SUCCESS'
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      register: ssh_key_probe
+      failed_when: "'KEY_AUTH_SUCCESS' not in ssh_key_probe.stdout"
+
+    - name: Transactional Probe - Validate password authentication is rejected
+      ansible.builtin.command:
+        cmd: >
+          ssh -o BatchMode=yes
+              -o StrictHostKeyChecking=no
+              -o PreferredAuthentications=password
+              -o ConnectTimeout=5
+              -p {{ ssh_port }}
+              {{ ansible_user }}@{{ ansible_host | default(inventory_hostname) }}
+              'echo PASSWORD_UNEXPECTEDLY_ALLOWED'
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      register: ssh_pwd_probe
+      failed_when: ssh_pwd_probe.rc == 0
+      when: ssh_password_authentication == 'no'
+
+    - name: Purge temporary backup file upon successful transaction
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/00-hardened.conf.bak
+        state: absent
+
+  rescue:
+    - name: Rollback - Restore previous working SSH configuration if backup exists
+      ansible.builtin.copy:
+        src: /etc/ssh/sshd_config.d/00-hardened.conf.bak
+        dest: /etc/ssh/sshd_config.d/00-hardened.conf
+        remote_src: true
+        mode: "0600"
+      when: ssh_existing_config.stat.exists
+
+    - name: Rollback - Reload ssh daemon with restored configuration
+      ansible.builtin.service:
+        name: "{{ ssh_service_name }}"
+        state: restarted
+
+    - name: Rollback - Abort execution with diagnostic failure
+      ansible.builtin.fail:
+        msg: >
+          CRITICAL: Candidate SSH hardening failed internal verification probes.
+          Automated rollback restored the previous working configuration to prevent lockout.
+          Inspect sshd logs or syntax errors before reapplying.
