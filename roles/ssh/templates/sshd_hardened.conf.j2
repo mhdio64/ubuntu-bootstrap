@@ -6,10 +6,21 @@ PubkeyAuthentication {{ ssh_pubkey_authentication }}
 KbdInteractiveAuthentication no
 ChallengeResponseAuthentication no
 UsePAM yes
+LogLevel {{ ssh_log_level | default('VERBOSE') }}
 X11Forwarding {{ ssh_x11_forwarding }}
 MaxAuthTries {{ ssh_max_auth_tries }}
+MaxSessions {{ ssh_max_sessions | default(2) }}
 ClientAliveInterval {{ ssh_client_alive_interval }}
 ClientAliveCountMax {{ ssh_client_alive_count_max }}
+TCPKeepAlive {{ ssh_tcp_keep_alive | default('no') }}
+UseDNS {{ ssh_use_dns | default('no') }}
+Compression {{ ssh_compression | default('no') }}
+AllowAgentForwarding {{ ssh_allow_agent_forwarding | default('no') }}
+AllowTcpForwarding {{ ssh_allow_tcp_forwarding | default('no') }}
+
+{% if ssh_banner_enabled | default(true) %}
+Banner {{ ssh_banner_path | default('/etc/issue.net') }}
+{% endif %}
 
 # Modern Cryptographic Baseline
 Ciphers {{ ssh_ciphers | join(',') }}

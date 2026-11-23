@@ -1,0 +1,8 @@
+# Managed by Ansible (ubuntu-bootstrap - Lynis Custom Profile)
+# Profile for Cloud VPS and Production Hardening Audit
+
+# Documented test exclusions for cloud virtual server architecture
+{% for test in lynis_skip_tests %}
+# {{ test.id }}: {{ test.reason }}
+skip-test={{ test.id }}
+{% endfor %}

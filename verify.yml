@@ -118,6 +118,51 @@
       changed_when: false
       failed_when: audit_ssh_root.rc == 0
 
+    - name: Audit - Verify Lynis Hardening Index satisfies baseline (>= 80)
+      when: verify_lynis | default(true) | bool
+      tags:
+        - audit
+        - lynis
+      block:
+        - name: Check if Lynis report exists on target
+          ansible.builtin.stat:
+            path: /var/log/lynis-report.dat
+          become: true
+          register: audit_lynis_report_stat
+
+        - name: Execute Lynis audit if report missing or refresh requested
+          ansible.builtin.command:
+            cmd: lynis audit system --profile /etc/lynis/custom.prf --auditor "Ansible Security Audit" --quick --cronjob
+          become: true
+          when: not audit_lynis_report_stat.stat.exists or (verify_lynis_refresh | default(false) | bool)
+          changed_when: false
+          failed_when: false
+
+        - name: Read Lynis audit report data
+          ansible.builtin.slurp:
+            src: /var/log/lynis-report.dat
+          become: true
+          register: audit_lynis_report_raw
+
+        - name: Parse Lynis Hardening Index
+          ansible.builtin.set_fact:
+            audit_lynis_index: >-
+              {{ (audit_lynis_report_raw.content | b64decode)
+                 | regex_findall('hardening_index=([0-9]+)')
+                 | first | default(0) | int }}
+
+        - name: Display Lynis Hardening Index in Audit
+          ansible.builtin.debug:
+            msg: "Lynis Hardening Index: {{ audit_lynis_index }} (Required: >= {{ lynis_min_hardening_index | default(80) }})"
+
+        - name: Assert Lynis Hardening Index meets threshold
+          ansible.builtin.assert:
+            that:
+              - audit_lynis_index | int >= (lynis_min_hardening_index | default(80) | int)
+            fail_msg: "Audit Failed: Lynis Hardening Index is {{ audit_lynis_index }}, below threshold of {{ lynis_min_hardening_index | default(80) }}."
+            success_msg: "Audit Passed: Lynis Hardening Index is {{ audit_lynis_index }} (>= {{ lynis_min_hardening_index | default(80) }})."
+          when: lynis_fail_under_min | default(true) | bool
+
     - name: Audit - Summary Report
       ansible.builtin.debug:
-        msg: "ALL 13 SECURITY AUDIT CHECKS PASSED SUCCESSFULLY. Host is fully compliant with the security baseline."
+        msg: "ALL SECURITY AUDIT CHECKS PASSED SUCCESSFULLY. Host is fully compliant with the security baseline."

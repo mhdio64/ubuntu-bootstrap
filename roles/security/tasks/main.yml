@@ -16,6 +16,33 @@
     group: root
     mode: "0644"
 
+- name: Disable core dumps in /etc/security/limits.d/10-disable-coredumps.conf
+  ansible.builtin.copy:
+    dest: /etc/security/limits.d/10-disable-coredumps.conf
+    content: |
+      # Managed by Ansible (ubuntu-bootstrap - Disable Core Dumps)
+      * hard core 0
+      * soft core 0
+    owner: root
+    group: root
+    mode: "0644"
+  when: security_disable_coredumps | default(true) | bool
+
+- name: Check if /boot/grub/grub.cfg exists
+  ansible.builtin.stat:
+    path: /boot/grub/grub.cfg
+  register: security_grub_cfg_stat
+
+- name: Restrict permissions on /boot/grub/grub.cfg
+  ansible.builtin.file:
+    path: /boot/grub/grub.cfg
+    owner: root
+    group: root
+    mode: "0600"
+  when:
+    - security_grub_restrict_permissions | default(true) | bool
+    - security_grub_cfg_stat.stat.exists
+
 - name: Install AppArmor security packages
   ansible.builtin.apt:
     name:

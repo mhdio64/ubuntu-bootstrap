@@ -15,6 +15,11 @@
 -w /etc/group -p wa -k identity_changes
 -w /etc/gshadow -p wa -k identity_changes
 -w /etc/security/opasswd -p wa -k identity_changes
+-w /etc/login.defs -p wa -k identity_changes
+
+# Monitor authentication failure and login logs
+-w /var/log/faillog -p wa -k logins
+-w /var/log/lastlog -p wa -k logins
 
 # Monitor sudo and privilege escalation configurations
 -w /etc/sudoers -p wa -k sudo_changes
@@ -23,6 +28,10 @@
 # Monitor SSH configuration changes
 -w /etc/ssh/sshd_config -p wa -k sshd_config_changes
 -w /etc/ssh/sshd_config.d/ -p wa -k sshd_config_changes
+
+# Monitor system time modifications
+-a always,exit -F arch=b64 -S adjtimex -S settimeofday -k time_change
+-a always,exit -F arch=b64 -S clock_settime -k time_change
 
 # Monitor kernel module loading and unloading
 -w /sbin/insmod -p x -k module_insertion

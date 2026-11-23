@@ -1,0 +1,79 @@
+---
+- name: Lynis Security Audit Tasks
+  tags:
+    - never
+    - audit
+  block:
+    - name: Ensure Lynis package is installed
+      ansible.builtin.apt:
+        name: lynis
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Ensure Lynis configuration directory exists
+      ansible.builtin.file:
+        path: /etc/lynis
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy Lynis custom cloud profile
+      ansible.builtin.template:
+        src: custom.prf.j2
+        dest: "{{ lynis_profile_dest }}"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Execute Lynis system security audit
+      ansible.builtin.command:
+        cmd: lynis audit system --profile {{ lynis_profile_dest }} --auditor "{{ lynis_auditor_name }}" --quick --cronjob
+      register: lynis_audit_raw
+      changed_when: false
+      failed_when: false
+      async: 300
+      poll: 5
+
+    - name: Read Lynis audit report data
+      ansible.builtin.slurp:
+        src: /var/log/lynis-report.dat
+      register: lynis_report_raw
+
+    - name: Parse Lynis report metrics
+      ansible.builtin.set_fact:
+        lynis_hardening_index: >-
+          {{ (lynis_report_raw.content | b64decode)
+             | regex_findall('hardening_index=([0-9]+)')
+             | first | default(0) | int }}
+        lynis_warnings_list: >-
+          {{ (lynis_report_raw.content | b64decode)
+             | regex_findall('warning\\[\\]=([^\r\n]+)') }}
+        lynis_suggestions_list: >-
+          {{ (lynis_report_raw.content | b64decode)
+             | regex_findall('suggestion\\[\\]=([^\r\n]+)') }}
+
+    - name: Display Lynis Security Audit Summary
+      ansible.builtin.debug:
+        msg:
+          - "=========================================================="
+          - "LYNIS SECURITY AUDIT REPORT SUMMARY"
+          - "=========================================================="
+          - "Hardening Index: {{ lynis_hardening_index }} (Required Target: >= {{ lynis_min_hardening_index }})"
+          - "Total Warnings Count: {{ lynis_warnings_list | length }}"
+          - "Total Suggestions Count: {{ lynis_suggestions_list | length }}"
+          - "Report File: /var/log/lynis-report.dat"
+          - "Log File: /var/log/lynis.log"
+          - "=========================================================="
+
+    - name: Validate Lynis Hardening Index satisfies baseline threshold
+      ansible.builtin.assert:
+        that:
+          - lynis_hardening_index | int >= lynis_min_hardening_index | int
+        fail_msg: >-
+          CRITICAL: Lynis Hardening Index {{ lynis_hardening_index }} is below the required baseline of {{ lynis_min_hardening_index }}.
+          Review suggestions in /var/log/lynis-report.dat and apply hardening improvements.
+        success_msg: >-
+          PASSED: Lynis Hardening Index {{ lynis_hardening_index }} meets or exceeds the baseline threshold of {{ lynis_min_hardening_index }}.
+      when: lynis_fail_under_min | default(true) | bool

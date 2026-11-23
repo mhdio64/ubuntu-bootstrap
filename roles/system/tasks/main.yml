@@ -37,3 +37,17 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+
+- name: Configure password hygiene and umask in /etc/login.defs
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: "^#?\\s*{{ item.key }}\\s+"
+    line: "{{ item.key }}\t{{ item.value }}"
+    state: present
+  loop:
+    - { key: "UMASK", value: "{{ system_umask }}" }
+    - { key: "PASS_MAX_DAYS", value: "{{ system_pass_max_days }}" }
+    - { key: "PASS_MIN_DAYS", value: "{{ system_pass_min_days }}" }
+    - { key: "PASS_WARN_AGE", value: "{{ system_pass_warn_age }}" }
+    - { key: "SHA_CRYPT_MIN_ROUNDS", value: "{{ system_sha_crypt_min_rounds }}" }
+    - { key: "SHA_CRYPT_MAX_ROUNDS", value: "{{ system_sha_crypt_max_rounds }}" }

@@ -9,3 +9,7 @@
     - role: firewall
     - role: security
     - role: updates
+    - role: lynis
+      tags:
+        - never
+        - audit

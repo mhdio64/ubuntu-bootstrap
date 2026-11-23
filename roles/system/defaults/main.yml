@@ -16,3 +16,12 @@ system_base_packages:
   - vim
   - unzip
   - systemd-timesyncd
+  - libpam-tmpdir
+
+# Login and password hygiene parameters (/etc/login.defs)
+system_umask: "027"
+system_pass_max_days: 90
+system_pass_min_days: 1
+system_pass_warn_age: 7
+system_sha_crypt_min_rounds: 5000
+system_sha_crypt_max_rounds: 50000

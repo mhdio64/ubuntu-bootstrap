@@ -7,6 +7,18 @@
     group: root
     mode: "0755"
 
+- name: Deploy legal security warning banners to /etc/issue and /etc/issue.net
+  ansible.builtin.copy:
+    content: "{{ ssh_banner_text }}"
+    dest: "{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - /etc/issue
+    - /etc/issue.net
+  when: ssh_banner_enabled | default(true) | bool
+
 - name: Check if existing hardened SSH configuration exists
   ansible.builtin.stat:
     path: /etc/ssh/sshd_config.d/00-hardened.conf
@@ -71,7 +83,7 @@
         cmd: >
           ssh -o BatchMode=yes
               -o StrictHostKeyChecking=no
-              -o ConnectTimeout=5
+              -o ConnectTimeout=10
               -i {{ ansible_private_key_file }}
               -p {{ ssh_port }}
               {{ ansible_user }}@{{ ansible_host | default(inventory_hostname) }}
@@ -88,7 +100,7 @@
           ssh -o BatchMode=yes
               -o StrictHostKeyChecking=no
               -o PreferredAuthentications=password
-              -o ConnectTimeout=5
+              -o ConnectTimeout=10
               -p {{ ssh_port }}
               {{ ansible_user }}@{{ ansible_host | default(inventory_hostname) }}
               'echo PASSWORD_UNEXPECTEDLY_ALLOWED'

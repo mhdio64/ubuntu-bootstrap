@@ -5,9 +5,26 @@ ssh_permit_root_login: "no"
 ssh_password_authentication: "no"
 ssh_pubkey_authentication: "yes"
 ssh_x11_forwarding: "no"
-ssh_max_auth_tries: 4
+ssh_max_auth_tries: 3
+ssh_max_sessions: 2
+ssh_log_level: VERBOSE
+ssh_allow_tcp_forwarding: "no"
+ssh_allow_agent_forwarding: "no"
+ssh_compression: "no"
+ssh_tcp_keep_alive: "no"
+ssh_use_dns: "no"
 ssh_client_alive_interval: 300
 ssh_client_alive_count_max: 2
+
+# Legal security warning banner
+ssh_banner_enabled: true
+ssh_banner_path: /etc/issue.net
+ssh_banner_text: |
+  ***************************************************************************
+  * NOTICE TO USERS: Unauthorized access to this system is strictly         *
+  * prohibited. All activities are monitored and logged. Unauthorized       *
+  * attempts will be reported to law enforcement authorities.               *
+  ***************************************************************************
 
 # Cryptographic baseline
 ssh_ciphers:
