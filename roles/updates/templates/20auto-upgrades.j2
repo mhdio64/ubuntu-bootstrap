@@ -1,4 +1,5 @@
-// Managed by Ansible (ubuntu-bootstrap - Auto Upgrades)
-APT::Periodic::Update-Package-Lists "1";
-APT::Periodic::Unattended-Upgrade "1";
-APT::Periodic::AutocleanInterval "{{ updates_auto_clean_interval }}";
+// Managed by Ansible (ubuntu-bootstrap - Autonomous Maintenance Policy)
+APT::Periodic::Update-Package-Lists "{{ '0' if maintenance_policy.mode == 'disabled' else '1' }}";
+APT::Periodic::Download-Upgradeable-Packages "{{ '0' if maintenance_policy.mode == 'disabled' else '1' }}";
+APT::Periodic::Unattended-Upgrade "{{ '0' if maintenance_policy.mode == 'disabled' else '1' }}";
+APT::Periodic::AutocleanInterval "{{ maintenance_policy.auto_clean_interval | default(7) }}";

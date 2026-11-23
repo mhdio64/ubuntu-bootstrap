@@ -47,3 +47,8 @@ _Avoid_: Project scope, boundary cut
 **Unified Perimeter Defense**:
 A deep module architecture combining host-level packet filtering (UFW) and dynamic intrusion deterrence (Fail2ban) behind a single intent-driven ingress interface, with internal daemon coupling encapsulation and built-in anti-lockout validation.
 _Avoid_: Dual firewall setup, UFW and Fail2ban role, port opener
+
+**Autonomous Maintenance Policy**:
+A deep module architecture combining unattended security patch deployment, multi-interval APT periodic scheduling, obsolete kernel package pruning, and automated dry-run package engine validation behind a single declarative maintenance contract.
+_Avoid_: Auto update script, apt cron, unattended wrapper
+

@@ -1,7 +1,20 @@
 ---
-# Defaults for updates role
-updates_automatic_reboot: "{{ unattended_automatic_reboot | default(false) }}"
-updates_reboot_time: "{{ unattended_reboot_time | default('03:30') }}"
-updates_auto_clean_interval: 7
-updates_remove_unused_dependencies: true
-updates_remove_unused_kernel_packages: true
+# Defaults for Autonomous Maintenance Policy module (roles/updates)
+
+# Declarative Maintenance Policy Interface
+# mode:
+#   security_only: Apply Ubuntu security updates automatically (standard baseline)
+#   all_updates: Apply security and standard distribution updates
+#   disabled: Disable automated package upgrades
+# reboot_enabled: Whether to automatically reboot if required (default: false)
+# reboot_time: Scheduled time for automated reboot in 24h format (default: '03:30')
+maintenance_policy:
+  mode: security_only
+  reboot_enabled: false
+  reboot_time: "03:30"
+  auto_clean_interval: 7
+  remove_unused_dependencies: true
+  remove_unused_kernel_packages: true
+
+# Verification options
+maintenance_validate_dry_run: true

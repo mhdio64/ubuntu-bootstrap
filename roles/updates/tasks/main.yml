@@ -29,3 +29,13 @@
     name: unattended-upgrades
     state: started
     enabled: true
+
+- name: Validate unattended-upgrades execution engine via dry-run simulation
+  ansible.builtin.command:
+    cmd: /usr/bin/unattended-upgrade --dry-run
+  register: maintenance_dry_run_check
+  changed_when: false
+  failed_when: maintenance_dry_run_check.rc != 0
+  when:
+    - maintenance_validate_dry_run | default(true) | bool
+    - (maintenance_policy.mode | default('security_only')) != 'disabled'

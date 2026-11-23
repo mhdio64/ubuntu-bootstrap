@@ -39,6 +39,8 @@ perimeter_ban_policy:
   maxretry: 5
   increment: true
 
-# Unattended Upgrades
-unattended_automatic_reboot: false
-unattended_reboot_time: "03:30"
+# Autonomous Maintenance Policy
+maintenance_policy:
+  mode: security_only
+  reboot_enabled: false
+  reboot_time: "03:30"
