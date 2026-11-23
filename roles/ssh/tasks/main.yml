@@ -12,15 +12,26 @@
     path: /etc/ssh/sshd_config.d/00-hardened.conf
   register: ssh_existing_config
 
+- name: Check if hardened SSH configuration requires update
+  ansible.builtin.template:
+    src: sshd_hardened.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-hardened.conf
+    owner: root
+    group: root
+    mode: "0600"
+  check_mode: true
+  register: ssh_config_check
+
 - name: Create temporary backup of current working SSH configuration
   ansible.builtin.copy:
     src: /etc/ssh/sshd_config.d/00-hardened.conf
     dest: /etc/ssh/sshd_config.d/00-hardened.conf.bak
     remote_src: true
     mode: "0600"
-  when: ssh_existing_config.stat.exists
+  when: ssh_existing_config.stat.exists and ssh_config_check.changed
 
 - name: Transactional SSH Hardening and Verification Block
+  when: ssh_config_check.changed
   block:
     - name: Remove conflicting cloud-init sshd override if present
       ansible.builtin.file:

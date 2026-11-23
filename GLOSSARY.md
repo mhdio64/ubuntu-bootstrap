@@ -43,3 +43,7 @@ _Avoid_: Healthcheck script, smoke test
 **Scope Boundary**:
 The explicit architectural restriction confining this repository strictly to OS-level configuration, security hardening, and baseline maintenance, leaving application runtimes and container orchestrators to downstream automation.
 _Avoid_: Project scope, boundary cut
+
+**Unified Perimeter Defense**:
+A deep module architecture combining host-level packet filtering (UFW) and dynamic intrusion deterrence (Fail2ban) behind a single intent-driven ingress interface, with internal daemon coupling encapsulation and built-in anti-lockout validation.
+_Avoid_: Dual firewall setup, UFW and Fail2ban role, port opener

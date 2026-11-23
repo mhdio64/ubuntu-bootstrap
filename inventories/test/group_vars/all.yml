@@ -26,19 +26,18 @@ ssh_port: 22
 ssh_permit_root_login: "no"
 ssh_password_authentication: "no"
 
-# Firewall (UFW)
-ufw_default_input_policy: deny
-ufw_default_output_policy: allow
-ufw_allowed_ports:
+# Unified Perimeter Defense (UFW & Fail2ban)
+perimeter_ingress_rules:
   - port: "{{ ssh_port }}"
     proto: tcp
     comment: "SSH daemon"
+    protect: brute_force
 
-# Security (Fail2ban & Auditd)
-fail2ban_bantime: 1h
-fail2ban_findtime: 10m
-fail2ban_maxretry: 5
-fail2ban_bantime_increment: true
+perimeter_ban_policy:
+  bantime: 1h
+  findtime: 10m
+  maxretry: 5
+  increment: true
 
 # Unattended Upgrades
 unattended_automatic_reboot: false

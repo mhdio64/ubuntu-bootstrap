@@ -1,19 +1,22 @@
 ---
-# Defaults for firewall role
-ufw_default_input_policy: deny
-ufw_default_output_policy: allow
-ufw_default_forward_policy: deny
-ufw_logging: "on"
-ufw_state: enabled
+# Defaults for Unified Perimeter Defense module (roles/firewall)
 
-ufw_allowed_ports:
+# Unified Ingress Interface
+perimeter_ingress_rules:
   - port: "{{ ssh_port | default(22) }}"
     proto: tcp
     comment: "SSH daemon"
+    protect: brute_force
 
-fail2ban_enabled: true
-fail2ban_bantime: 1h
-fail2ban_findtime: 10m
-fail2ban_maxretry: 5
-fail2ban_bantime_increment: true
-fail2ban_backend: systemd
+# Brute-Force Deterrence Policy
+perimeter_ban_policy:
+  bantime: 1h
+  findtime: 10m
+  maxretry: 5
+  increment: true
+
+# Internal perimeter invariants (hidden from standard caller configuration)
+perimeter_default_input_policy: deny
+perimeter_default_output_policy: allow
+perimeter_logging: "on"
+perimeter_state: enabled

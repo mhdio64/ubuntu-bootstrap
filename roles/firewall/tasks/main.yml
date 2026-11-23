@@ -8,31 +8,40 @@
     update_cache: true
     cache_valid_time: 3600
 
-- name: Ensure SSH and allowed ingress ports are permitted in UFW BEFORE enabling
+- name: "Anti-Lockout Pre-flight: Assert SSH port is allowed in perimeter ingress rules"
+  ansible.builtin.assert:
+    that:
+      - "(ssh_port | default(22) | int) in (perimeter_ingress_rules | map(attribute='port') | map('int') | list)"
+    fail_msg: >-
+      Anti-Lockout pre-flight failed: SSH port {{ ssh_port | default(22) }} is not present
+      in perimeter_ingress_rules. Permitting firewall activation would lock out automation.
+    success_msg: "Anti-Lockout pre-flight verified: SSH port {{ ssh_port | default(22) }} is allowed."
+
+- name: Ensure allowed ingress ports are permitted in UFW BEFORE enabling
   community.general.ufw:
     rule: allow
     port: "{{ item.port | string }}"
     proto: "{{ item.proto | default('tcp') }}"
     comment: "{{ item.comment | default('Allowed by Ansible') }}"
-  loop: "{{ ufw_allowed_ports }}"
+  loop: "{{ perimeter_ingress_rules }}"
 
 - name: Configure UFW default incoming policy
   community.general.ufw:
     direction: incoming
-    default: "{{ ufw_default_input_policy }}"
+    default: "{{ perimeter_default_input_policy }}"
 
 - name: Configure UFW default outgoing policy
   community.general.ufw:
     direction: outgoing
-    default: "{{ ufw_default_output_policy }}"
+    default: "{{ perimeter_default_output_policy }}"
 
 - name: Configure UFW logging level
   community.general.ufw:
-    logging: "{{ ufw_logging }}"
+    logging: "{{ perimeter_logging }}"
 
 - name: Ensure UFW firewall is enabled and active
   community.general.ufw:
-    state: "{{ ufw_state }}"
+    state: "{{ perimeter_state }}"
 
 - name: Deploy hardened Fail2ban configuration
   ansible.builtin.template:
@@ -48,3 +57,10 @@
     name: fail2ban
     state: started
     enabled: true
+
+- name: "Anti-Lockout Post-flight: Verify SSH port responsiveness"
+  ansible.builtin.wait_for:
+    port: "{{ ssh_port | default(22) | int }}"
+    host: 127.0.0.1
+    timeout: 10
+    state: started

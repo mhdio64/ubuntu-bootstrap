@@ -1,20 +1,24 @@
-# Managed by Ansible (ubuntu-bootstrap - Fail2ban)
+# Managed by Ansible (ubuntu-bootstrap - Unified Perimeter Defense)
 [DEFAULT]
-bantime = {{ fail2ban_bantime }}
-findtime = {{ fail2ban_findtime }}
-maxretry = {{ fail2ban_maxretry }}
-backend = {{ fail2ban_backend }}
+bantime = {{ perimeter_ban_policy.bantime | default('1h') }}
+findtime = {{ perimeter_ban_policy.findtime | default('10m') }}
+maxretry = {{ perimeter_ban_policy.maxretry | default(5) }}
+backend = systemd
 banaction = ufw
 banaction_allports = ufw
 
-{% if fail2ban_bantime_increment %}
+{% if perimeter_ban_policy.increment | default(true) %}
 bantime.increment = true
 bantime.factor = 2
 bantime.formula = ban.Time * (1<<(ban.Count if ban.Count<20 else 20)) * ban.Factor
 {% endif %}
 
+{% for rule in perimeter_ingress_rules if (rule.protect | default('none')) == 'brute_force' %}
+{% if (rule.comment is defined and 'ssh' in rule.comment | lower) or ((rule.port | string) == (ssh_port | default(22) | string)) %}
 [sshd]
 enabled = true
-port = {{ ssh_port | default(22) }}
+port = {{ rule.port }}
 backend = systemd
-maxretry = {{ fail2ban_maxretry }}
+maxretry = {{ perimeter_ban_policy.maxretry | default(5) }}
+{% endif %}
+{% endfor %}
