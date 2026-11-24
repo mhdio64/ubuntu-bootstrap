@@ -1,5 +1,5 @@
-# Managed by Ansible (ubuntu-bootstrap - Kernel Module Blacklist)
-{% for module in security_blacklisted_modules %}
+# Managed by Ansible (System Integrity & Exploit Defense Module)
+{% for module in _security_effective_blacklisted_modules %}
 install {{ module }} /bin/true
 blacklist {{ module }}
 {% endfor %}

@@ -1,4 +1,32 @@
 ---
+# Tasks for System Integrity and Exploit Defense module (roles/security)
+
+- name: Resolve container forwarding posture
+  ansible.builtin.set_fact:
+    _security_forwarding_value: "{{ 1 if (docker_enabled | default(false) | bool) else 0 }}"
+
+- name: Compile effective sysctl parameter dictionary
+  ansible.builtin.set_fact:
+    _security_effective_sysctls: >-
+      {{
+        _security_profile_base_sysctls
+        | combine(_security_profile_exploit_sysctls if (system_integrity_policy.exploit_mitigations | default(true) | bool) else {})
+        | combine({
+            'net.ipv4.ip_forward': _security_forwarding_value | int,
+            'net.ipv4.conf.all.forwarding': _security_forwarding_value | int,
+            'net.ipv4.conf.default.forwarding': _security_forwarding_value | int
+          })
+        | combine(system_integrity_custom_sysctls | default({}))
+      }}
+
+- name: Compile effective blacklisted modules list
+  ansible.builtin.set_fact:
+    _security_effective_blacklisted_modules: >-
+      {{
+        (_security_internal_blacklisted_modules + (system_integrity_additional_blacklisted_modules | default([])))
+        | unique
+      }}
+
 - name: Deploy kernel sysctl security hardening parameters
   ansible.builtin.template:
     src: 99-security-hardening.conf.j2
@@ -15,6 +43,7 @@
     owner: root
     group: root
     mode: "0644"
+  when: system_integrity_policy.filesystem_protection | default(true) | bool
 
 - name: Disable core dumps in /etc/security/limits.d/10-disable-coredumps.conf
   ansible.builtin.copy:
@@ -26,7 +55,7 @@
     owner: root
     group: root
     mode: "0644"
-  when: security_disable_coredumps | default(true) | bool
+  when: system_integrity_policy.exploit_mitigations | default(true) | bool
 
 - name: Check if /boot/grub/grub.cfg exists
   ansible.builtin.stat:
@@ -40,7 +69,7 @@
     group: root
     mode: "0600"
   when:
-    - security_grub_restrict_permissions | default(true) | bool
+    - system_integrity_policy.exploit_mitigations | default(true) | bool
     - security_grub_cfg_stat.stat.exists
 
 - name: Install AppArmor security packages
@@ -51,14 +80,14 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
-  when: security_apparmor_enabled | bool
+  when: system_integrity_policy.mandatory_access_control | default('apparmor') == 'apparmor'
 
 - name: Ensure AppArmor service is enabled and started
   ansible.builtin.service:
     name: apparmor
     state: started
     enabled: true
-  when: security_apparmor_enabled | bool
+  when: system_integrity_policy.mandatory_access_control | default('apparmor') == 'apparmor'
 
 - name: Install Auditd auditing packages
   ansible.builtin.apt:
@@ -67,7 +96,7 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
-  when: security_auditd_enabled | bool
+  when: system_integrity_policy.audit_compliance | default('baseline') != 'disabled'
 
 - name: Deploy hardened Auditd rule definitions
   ansible.builtin.template:
@@ -77,11 +106,45 @@
     group: root
     mode: "0640"
   notify: Load audit rules
-  when: security_auditd_enabled | bool
+  when: system_integrity_policy.audit_compliance | default('baseline') != 'disabled'
 
 - name: Ensure Auditd service is enabled and running
   ansible.builtin.service:
     name: auditd
     state: started
     enabled: true
-  when: security_auditd_enabled | bool
+  when: system_integrity_policy.audit_compliance | default('baseline') != 'disabled'
+
+- name: Flush handlers to apply candidate kernel and audit rules
+  ansible.builtin.meta: flush_handlers
+
+- name: "Post-flight: Verify kernel SYN cookies protection active"
+  ansible.builtin.command:
+    cmd: sysctl -n net.ipv4.tcp_syncookies
+  register: _check_syncookies
+  changed_when: false
+  failed_when: _check_syncookies.stdout.strip() != '1'
+
+- name: "Post-flight: Verify kernel dmesg restriction active"
+  ansible.builtin.command:
+    cmd: sysctl -n kernel.dmesg_restrict
+  register: _check_dmesg
+  changed_when: false
+  failed_when: _check_dmesg.stdout.strip() != '1'
+  when: system_integrity_policy.exploit_mitigations | default(true) | bool
+
+- name: "Post-flight: Verify AppArmor operational status"
+  ansible.builtin.command:
+    cmd: aa-status --enabled
+  register: _check_apparmor
+  changed_when: false
+  failed_when: _check_apparmor.rc != 0
+  when: system_integrity_policy.mandatory_access_control | default('apparmor') == 'apparmor'
+
+- name: "Post-flight: Verify Auditd rules loaded"
+  ansible.builtin.command:
+    cmd: auditctl -s
+  register: _check_auditctl
+  changed_when: false
+  failed_when: "'enabled 1' not in _check_auditctl.stdout"
+  when: system_integrity_policy.audit_compliance | default('baseline') != 'disabled'

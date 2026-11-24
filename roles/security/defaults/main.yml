@@ -1,7 +1,23 @@
 ---
-# Defaults for security role
-security_sysctl_settings:
-  # Network - IP Spoofing & Source Routing
+# Defaults for System Integrity and Exploit Defense module (roles/security)
+
+# Unified System Integrity Contract
+system_integrity_policy:
+  profile: hardened
+  exploit_mitigations: true
+  filesystem_protection: true
+  mandatory_access_control: apparmor
+  audit_compliance: baseline
+
+# Optional operator sysctl overrides (empty by default)
+system_integrity_custom_sysctls: {}
+
+# Optional driver blacklist additions (empty by default)
+system_integrity_additional_blacklisted_modules: []
+
+# Internal Kernel Baseline Profiles & Invariants (encapsulated within module)
+_security_profile_base_sysctls:
+  # Network - IP Spoofing, Redirects & Route Protection
   net.ipv4.tcp_syncookies: 1
   net.ipv4.conf.all.rp_filter: 1
   net.ipv4.conf.default.rp_filter: 1
@@ -13,8 +29,6 @@ security_sysctl_settings:
   net.ipv4.conf.default.secure_redirects: 0
   net.ipv4.conf.all.send_redirects: 0
   net.ipv4.conf.default.send_redirects: 0
-  net.ipv4.conf.all.forwarding: 0
-  net.ipv4.conf.default.forwarding: 0
   net.ipv4.icmp_echo_ignore_broadcasts: 1
   net.ipv4.icmp_ignore_bogus_error_responses: 1
   net.ipv4.conf.all.log_martians: 1
@@ -24,6 +38,7 @@ security_sysctl_settings:
   net.ipv6.conf.all.accept_source_route: 0
   net.ipv6.conf.default.accept_source_route: 0
 
+_security_profile_exploit_sysctls:
   # Memory & Kernel Exploit Mitigations
   kernel.randomize_va_space: 2
   kernel.kptr_restrict: 2
@@ -40,8 +55,8 @@ security_sysctl_settings:
   fs.protected_regular: 2
   fs.suid_dumpable: 0
 
-# Obsolete / insecure storage and network protocols (excluding squashfs used by snapd)
-security_blacklisted_modules:
+# Internal module blacklist (12 obsolete/risky filesystem & network drivers)
+_security_internal_blacklisted_modules:
   - cramfs
   - freevxfs
   - jffs2
@@ -54,8 +69,3 @@ security_blacklisted_modules:
   - tipc
   - usb-storage
   - firewire-core
-
-security_disable_coredumps: true
-security_grub_restrict_permissions: true
-security_apparmor_enabled: true
-security_auditd_enabled: true

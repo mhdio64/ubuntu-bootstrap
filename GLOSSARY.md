@@ -60,3 +60,7 @@ _Avoid_: Docker installer, container setup, default docker
 A firewall interception mechanism injected into `/etc/ufw/after.rules` that binds UFW filtering logic to the Linux packet filtering `DOCKER-USER` chain, preventing container port publications (`-p / --publish`) from bypassing host ingress policies and enforcing unified boundary protection.
 _Avoid_: Docker firewall fix, iptables script, docker bypass patch
 
+**System Integrity Policy**:
+A deep module architecture combining kernel memory exploit mitigations, filesystem/network protocol driver blacklisting, Mandatory Access Control (AppArmor), and audit logging (Auditd) behind a single intent-driven integrity contract, with dynamic seam resolution for container packet forwarding and post-deployment anti-regressive assertions.
+_Avoid_: Sysctl tweaks, security role, kernel settings
+

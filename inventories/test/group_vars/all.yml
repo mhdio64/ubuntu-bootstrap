@@ -44,3 +44,11 @@ maintenance_policy:
   mode: security_only
   reboot_enabled: false
   reboot_time: "03:30"
+
+# System Integrity & Exploit Defense Policy
+system_integrity_policy:
+  profile: hardened
+  exploit_mitigations: true
+  filesystem_protection: true
+  mandatory_access_control: apparmor
+  audit_compliance: baseline

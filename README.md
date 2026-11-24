@@ -105,11 +105,12 @@ ansible-playbook -i inventories/test/hosts.ini site.yml
   - فایروال UFW با سیاست بستن تمام ترافیک ورودی (`Default Deny`).
   - باز کردن خودکار پورت‌های مجاز (مانند SSH).
   - سرویس Fail2ban متصل به ژورنال سیستم‌عامل و اکشن مستقیم UFW با زمان مسدودسازی تصاعدی.
-- **امنیت کرنل و سیستم‌عامل (`roles/security`):**
-  - سخت‌سازی پارامترهای کرنل (`sysctl`) علیه IP Spoofing و SYN Flood.
-  - بلک‌لیست کردن درایورهای قدیمی و ناامن (`usb-storage`, `firewire`, `cramfs`, ...).
-  - مسدود کردن ذخیره Core Dump و تنظیم دسترسی `0600` برای فایل کانفیگ گراب.
-  - فعال‌سازی و انطباق کامل AppArmor و سرویس پایش امنیتی Auditd.
+- **یکپارچگی سیستم و دفاع در برابر نفوذ (`roles/security` - ماژول عمیق ADR-0010):**
+  - تنظیم بیانی پارامترهای امنیتی کرنل (`sysctl`) علیه حملات سرریز بافر، ASLR، ptrace، BPF JIT و SYN Flood.
+  - حل هوشمند تداخل فورواردینگ کانتینر: فعال‌سازی خودکار پکت‌فورواردینگ در حضور داکر و بستن سخت‌گیرانه آن در حالت عادی.
+  - بلک‌لیست خودکار درایورهای پرخطر و منسوخ سیستمی (`usb-storage`, `firewire`, `cramfs`, ...).
+  - مسدودسازی کامل Core Dump و محدودسازی مجوزهای فایل گراب به `0600`.
+  - فعال‌سازی یکپارچه ماژول کنترل دسترسی اجباری (AppArmor) و پایش سیستمی (Auditd) همراه با اعتبارسنجی خودکار پس از اجرا (Post-flight Assertions).
 - **نگهداری خودکار (`roles/updates`):**
   - فعال‌سازی آپدیت‌های امنیتی خودکار اوبونتو (`unattended-upgrades`).
   - جلوگیری از ریبوت‌های ناخواسته در ساعات کاری سرور.
@@ -222,6 +223,17 @@ docker_log_max_file: "3"
 docker_live_restore: true
 ```
 
+### ۴. شخصی‌سازی خط‌مشی یکپارچگی سیستم (System Integrity Policy):
+تنظیمات دفاعی سیستم‌عامل در قالب یک قرارداد یکپارچه و خوانا مدیریت می‌شوند:
+```yaml
+system_integrity_policy:
+  profile: hardened           # گزینه‌ها: hardened | strict_cloud | minimal
+  exploit_mitigations: true   # مسدودسازی Core dump، محدودیت dmesg، ASLR، ptrace و BPF
+  filesystem_protection: true # محافظت از فوت‌پوینت‌های سیستمی و بلک‌لیست پروتکل‌های ناامن
+  mandatory_access_control: apparmor # فعال‌سازی و انطباق کامل AppArmor
+  audit_compliance: baseline  # هاردنینگ سرویس Auditd با رول‌های کلیدی نظارتی
+```
+
 #### 🔒 حل قطعی مشکل دور زدن فایروال توسط داکر (Container Perimeter Isolation):
 داکر به طور پیش‌فرض پورت‌های پابلیک‌شده (مانند `-p 8080:80`) را به زنجیره `FORWARD` هدایت می‌کند و فایروال را دور می‌زند. این پروژه با تزریق قوانین زنجیره **`DOCKER-USER`** در `/etc/ufw/after.rules` ([ADR-0009](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0009-optional-docker-runtime-and-ufw-isolation.md)) این رخنه امنیتی را به طور کامل مسدود می‌کند:
 - تمام پورت‌های کانتینرها از دسترسی مستقیم ترافیک ناخواسته اینترنت مسدود هستند.
@@ -242,14 +254,14 @@ docker_live_restore: true
 │   ├── test/                            # موجودی و متغیرهای سرورهای تست
 │   └── production/                      # موجودی و متغیرهای سرورهای پروداکشن
 ├── files/ssh_keys/                      # محل قرارگیری کلیدهای SSH اختصاصی
-├── docs/adr/                            # اسناد تصمیم‌گیری معماری (ADR 0001 تا 0009)
+├── docs/adr/                            # اسناد تصمیم‌گیری معماری (ADR 0001 تا 0010)
 ├── GLOSSARY.md                          # واژه‌نامه تخصصی دامنه پروژه
 └── roles/
     ├── bootstrap/                       # آماده‌سازی اولیه کاربر و دسترسی sudo
     ├── system/                          # بهداشت پایه، ساعت و تایم‌زون، بسته‌های ضروری
     ├── ssh/                             # هاردنینگ تراکنشی SSH و بنر قانونی
     ├── firewall/                        # محیط امنیتی شبکه (UFW + Fail2ban + ایزوله‌سازی کانتینرها)
-    ├── security/                        # تنظیمات کرنل sysctl، ماژول‌ها، AppArmor و Auditd
+    ├── security/                        # ماژول یکپارچگی سیستم و دفاع هسته (Sysctl + AppArmor + Auditd)
     ├── updates/                         # خط‌مشی نگهداری و پچ‌های خودکار
     ├── docker/                          # ماژول اختیاری Docker CE و Docker Compose
     └── lynis/                           # ابزار ممیزی امنیتی با پروفایل ابری
@@ -269,3 +281,4 @@ docker_live_restore: true
 - [ADR-0007: معماری ماژول یکپارچه مرز شبکه (Unified Perimeter Defense)](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0007-unified-perimeter-defense-module.md)
 - [ADR-0008: معماری ماژول خط‌مشی نگهداری خودکار (Autonomous Maintenance)](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0008-autonomous-maintenance-policy-module.md)
 - [ADR-0009: ماژول اختیاری اجرای کانتینر و ایزوله‌سازی مرز فایروال](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0009-optional-docker-runtime-and-ufw-isolation.md)
+- [ADR-0010: معماری ماژول یکپارچگی سیستم و دفاع در برابر آسیب‌پذیری‌ها (System Integrity & Exploit Defense)](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0010-system-integrity-and-exploit-defense-module.md)

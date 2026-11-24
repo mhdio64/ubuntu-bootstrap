@@ -1,4 +1,6 @@
-# Managed by Ansible (ubuntu-bootstrap - Security Hardening)
-{% for key, value in security_sysctl_settings.items() %}
-{{ key }} = {{ value }}
+# Managed by Ansible (System Integrity & Exploit Defense Module)
+# Policy Profile: {{ system_integrity_policy.profile | default('hardened') }}
+
+{% for key, val in _security_effective_sysctls | dictsort %}
+{{ key }} = {{ val }}
 {% endfor %}
