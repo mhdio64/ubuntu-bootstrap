@@ -17,6 +17,8 @@ system_base_packages:
   - unzip
   - systemd-timesyncd
   - libpam-tmpdir
+  - debsums
+  - apt-show-versions
 
 # Login and password hygiene parameters (/etc/login.defs)
 system_umask: "027"

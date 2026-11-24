@@ -163,6 +163,40 @@
             success_msg: "Audit Passed: Lynis Hardening Index is {{ audit_lynis_index }} (>= {{ lynis_min_hardening_index | default(80) }})."
           when: lynis_fail_under_min | default(true) | bool
 
+    - name: Audit - Verify Container Perimeter Isolation and Docker runtime
+      when: verify_docker | default(false) | bool
+      tags:
+        - docker
+      block:
+        - name: Audit - Verify Docker service active
+          ansible.builtin.command:
+            cmd: systemctl is-active docker
+          register: audit_docker_active
+          changed_when: false
+          failed_when: audit_docker_active.stdout.strip() != 'active'
+
+        - name: Audit - Verify Docker CLI responds
+          ansible.builtin.command:
+            cmd: docker --version
+          register: audit_docker_cli
+          changed_when: false
+          failed_when: audit_docker_cli.rc != 0
+
+        - name: Audit - Verify Docker Compose plugin responds
+          ansible.builtin.command:
+            cmd: docker compose version
+          register: audit_docker_compose
+          changed_when: false
+          failed_when: audit_docker_compose.rc != 0
+
+        - name: Audit - Verify Container Perimeter Isolation in UFW after.rules
+          ansible.builtin.command:
+            cmd: grep -q "DOCKER-USER" /etc/ufw/after.rules
+          become: true
+          register: audit_docker_user_rules
+          changed_when: false
+          failed_when: audit_docker_user_rules.rc != 0
+
     - name: Audit - Summary Report
       ansible.builtin.debug:
         msg: "ALL SECURITY AUDIT CHECKS PASSED SUCCESSFULLY. Host is fully compliant with the security baseline."

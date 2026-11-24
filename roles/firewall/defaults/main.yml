@@ -20,3 +20,6 @@ perimeter_default_input_policy: deny
 perimeter_default_output_policy: allow
 perimeter_logging: "on"
 perimeter_state: enabled
+
+# Container Perimeter Isolation (DOCKER-USER chain interception)
+perimeter_docker_isolation: true

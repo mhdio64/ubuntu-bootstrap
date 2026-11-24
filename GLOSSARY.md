@@ -52,3 +52,11 @@ _Avoid_: Dual firewall setup, UFW and Fail2ban role, port opener
 A deep module architecture combining unattended security patch deployment, multi-interval APT periodic scheduling, obsolete kernel package pruning, and automated dry-run package engine validation behind a single declarative maintenance contract.
 _Avoid_: Auto update script, apt cron, unattended wrapper
 
+**Optional Container Runtime**:
+An opt-in infrastructure extension module (`roles/docker`) that provisions the official upstream container engine (Docker CE, containerd, Docker Compose plugin), configures production daemon policies (log rotation, live restore), and grants non-root execution permissions without violating the uncompromised OS baseline by remaining dormant by default (`docker_enabled: false`).
+_Avoid_: Docker installer, container setup, default docker
+
+**Container Perimeter Isolation**:
+A firewall interception mechanism injected into `/etc/ufw/after.rules` that binds UFW filtering logic to the Linux packet filtering `DOCKER-USER` chain, preventing container port publications (`-p / --publish`) from bypassing host ingress policies and enforcing unified boundary protection.
+_Avoid_: Docker firewall fix, iptables script, docker bypass patch
+

@@ -1,0 +1,99 @@
+---
+# Tasks for Optional Container Runtime module (roles/docker)
+
+- name: Early exit if Docker is not enabled
+  ansible.builtin.meta: end_host
+  when: not (docker_enabled | default(false) | bool)
+
+- name: Ensure APT keyrings directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Ensure docker configuration directory exists
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install APT repository prerequisites
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Download official upstream Docker GPG key
+  ansible.builtin.get_url:
+    url: "{{ docker_apt_gpg_url }}"
+    dest: "{{ docker_apt_gpg_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
+
+- name: Add official upstream Docker APT repository
+  ansible.builtin.apt_repository:
+    repo: "{{ docker_apt_repo }}"
+    filename: docker
+    state: present
+    update_cache: true
+
+- name: Install Docker CE engine and CLI plugins
+  ansible.builtin.apt:
+    name: "{{ docker_packages }}"
+    state: present
+    update_cache: false
+
+- name: Ensure docker group exists
+  ansible.builtin.group:
+    name: docker
+    state: present
+
+- name: Add operational users to docker group
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: docker
+    append: true
+  loop: "{{ docker_users }}"
+  when: docker_users | length > 0
+
+- name: Deploy hardened production daemon.json configuration
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart docker
+
+- name: Ensure containerd and docker services are enabled and started
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - containerd
+    - docker
+
+- name: Flush handlers to ensure Docker daemon is active with candidate configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: "Post-flight: Verify Docker Engine operational status"
+  ansible.builtin.command:
+    cmd: docker --version
+  register: docker_version_check
+  changed_when: false
+
+- name: "Post-flight: Verify Docker Compose plugin operational status"
+  ansible.builtin.command:
+    cmd: docker compose version
+  register: docker_compose_check
+  changed_when: false

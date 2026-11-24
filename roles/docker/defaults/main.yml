@@ -1,0 +1,31 @@
+---
+# Defaults for Optional Container Runtime module (roles/docker)
+
+# Opt-in feature toggle (strictly false by default per ADR-0005 & ADR-0009)
+docker_enabled: false
+
+# Non-root users to add to the docker group
+docker_users:
+  - "{{ ansible_user | default('ansible-admin') }}"
+
+# Production daemon logging and operational resilience parameters
+docker_log_driver: "json-file"
+docker_log_max_size: "50m"
+docker_log_max_file: "3"
+docker_live_restore: true
+docker_userland_proxy: false
+
+# Official upstream Docker repository settings
+docker_apt_arch: "{{ 'amd64' if ansible_architecture == 'x86_64' else ( 'arm64' if ansible_architecture == 'aarch64' else ansible_architecture ) }}"
+docker_apt_release: "{{ ansible_distribution_release }}"
+docker_apt_gpg_url: "https://download.docker.com/linux/ubuntu/gpg"
+docker_apt_gpg_path: "/etc/apt/keyrings/docker.asc"
+docker_apt_repo: "deb [arch={{ docker_apt_arch }} signed-by={{ docker_apt_gpg_path }}] https://download.docker.com/linux/ubuntu {{ docker_apt_release }} stable"
+
+# Core packages
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin

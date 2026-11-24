@@ -1,0 +1,10 @@
+# Optional Container Runtime and Container Perimeter Isolation
+
+Extends ADR-0005 (OS-Level Baseline Scope Boundary) and ADR-0007 (Unified Perimeter Defense Module Architecture).
+
+While ADR-0005 established a strict scope boundary excluding application runtimes by default to maintain a pristine, minimal OS baseline, real-world deployment workflows frequently require container orchestration infrastructure directly on the provisioned node. Installing Docker naively, however, introduces severe security regressions: the Docker daemon manipulates Linux packet filtering directly, inserting NAT and FORWARD rules that bypass host-level UFW INPUT filtering entirely and expose published container ports to the public internet. Furthermore, switching from UFW to raw iptables or nftables scripts would break the deep module abstractions established in ADR-0002 and ADR-0007, compromise Fail2ban integration (`banaction = ufw`), and increase operational fragility.
+
+We decided to introduce an opt-in, dormant-by-default container runtime module (`roles/docker`) while extending the Unified Perimeter Defense module with Container Perimeter Isolation. 
+1. The container runtime remains strictly disabled by default (`docker_enabled: false`), preserving the pristine baseline of ADR-0005 unless explicitly toggled on by the operator.
+2. When enabled, `roles/docker` provisions the official Docker Community Edition engine, containerd, Docker Buildx, and the Docker Compose plugin from upstream repositories, configures non-root user group permissions, and enforces production daemon defaults (log rotation policies to prevent disk exhaustion, and live-restore daemon resilience).
+3. The Unified Perimeter Defense module (`roles/firewall`) encapsulates Container Perimeter Isolation by injecting filtering rules into `/etc/ufw/after.rules` targeting the `DOCKER-USER` chain. This intercepts forwarded traffic before Docker handles it, ensuring that container ports are blocked from public ingress unless explicitly permitted through the host perimeter interface, all while preserving full container egress and inter-container networking.

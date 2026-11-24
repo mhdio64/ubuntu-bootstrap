@@ -198,6 +198,36 @@ maintenance_policy:
   reboot_time: "03:30"      # زمان ریبوت شبانه در صورت فعال بودن
 ```
 
+### ۳. نصب اختیاری داکر و داکر کامپوز (Docker & Docker Compose):
+به صورت پیش‌فرض، برای حفظ سبکی و استقلال لایه سیستم‌عامل ([ADR-0005](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0005-os-baseline-scope-boundary.md))، داکر غیرفعال است (`docker_enabled: false`).
+برای نصب داکر رسمی و ابزارهای آن:
+
+**روش موقت (از طریق خط فرمان):**
+```bash
+ansible-playbook -i inventories/test/hosts.ini site.yml -e docker_enabled=true
+```
+
+**روش دائمی (در فایل `inventories/<env>/group_vars/all.yml`):**
+```yaml
+# فعال‌سازی ماژول اختیاری داکر (ADR-0009)
+docker_enabled: true
+
+# کاربرانی که به گروه docker اضافه می‌شوند:
+docker_users:
+  - ansible-admin
+
+# خط‌مشی لاگ و پایداری سرویس داکر:
+docker_log_max_size: "50m"
+docker_log_max_file: "3"
+docker_live_restore: true
+```
+
+#### 🔒 حل قطعی مشکل دور زدن فایروال توسط داکر (Container Perimeter Isolation):
+داکر به طور پیش‌فرض پورت‌های پابلیک‌شده (مانند `-p 8080:80`) را به زنجیره `FORWARD` هدایت می‌کند و فایروال را دور می‌زند. این پروژه با تزریق قوانین زنجیره **`DOCKER-USER`** در `/etc/ufw/after.rules` ([ADR-0009](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0009-optional-docker-runtime-and-ufw-isolation.md)) این رخنه امنیتی را به طور کامل مسدود می‌کند:
+- تمام پورت‌های کانتینرها از دسترسی مستقیم ترافیک ناخواسته اینترنت مسدود هستند.
+- کانتینرها دسترسی کامل خروجی به اینترنت و ارتباط داخلی با یکدیگر را حفظ می‌کنند.
+- سرویس‌های درون هاست (مثل Nginx Reverse Proxy روی سرور) به پورت‌های کانتینرها دسترسی کامل دارند.
+
 ---
 
 ## 📁 ساختار پوشه‌های مخزن
@@ -212,15 +242,16 @@ maintenance_policy:
 │   ├── test/                            # موجودی و متغیرهای سرورهای تست
 │   └── production/                      # موجودی و متغیرهای سرورهای پروداکشن
 ├── files/ssh_keys/                      # محل قرارگیری کلیدهای SSH اختصاصی
-├── docs/adr/                            # اسناد تصمیم‌گیری معماری (ADR 0001 تا 0008)
+├── docs/adr/                            # اسناد تصمیم‌گیری معماری (ADR 0001 تا 0009)
 ├── GLOSSARY.md                          # واژه‌نامه تخصصی دامنه پروژه
 └── roles/
     ├── bootstrap/                       # آماده‌سازی اولیه کاربر و دسترسی sudo
     ├── system/                          # بهداشت پایه، ساعت و تایم‌زون، بسته‌های ضروری
     ├── ssh/                             # هاردنینگ تراکنشی SSH و بنر قانونی
-    ├── firewall/                        # محیط امنیتی شبکه (UFW + Fail2ban یکپارچه)
+    ├── firewall/                        # محیط امنیتی شبکه (UFW + Fail2ban + ایزوله‌سازی کانتینرها)
     ├── security/                        # تنظیمات کرنل sysctl، ماژول‌ها، AppArmor و Auditd
     ├── updates/                         # خط‌مشی نگهداری و پچ‌های خودکار
+    ├── docker/                          # ماژول اختیاری Docker CE و Docker Compose
     └── lynis/                           # ابزار ممیزی امنیتی با پروفایل ابری
 ```
 
@@ -237,3 +268,4 @@ maintenance_policy:
 - [ADR-0006: هاردنینگ تراکنشی SSH همراه با سیستم رول‌بک خودکار](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0006-transactional-ssh-access-hardening.md)
 - [ADR-0007: معماری ماژول یکپارچه مرز شبکه (Unified Perimeter Defense)](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0007-unified-perimeter-defense-module.md)
 - [ADR-0008: معماری ماژول خط‌مشی نگهداری خودکار (Autonomous Maintenance)](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0008-autonomous-maintenance-policy-module.md)
+- [ADR-0009: ماژول اختیاری اجرای کانتینر و ایزوله‌سازی مرز فایروال](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0009-optional-docker-runtime-and-ufw-isolation.md)

@@ -1,0 +1,12 @@
+---
+# Handlers for Optional Container Runtime module (roles/docker)
+
+- name: Restart docker
+  ansible.builtin.service:
+    name: docker
+    state: restarted
+
+- name: Restart containerd
+  ansible.builtin.service:
+    name: containerd
+    state: restarted
