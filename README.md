@@ -1,147 +1,239 @@
-# Ubuntu Server Bootstrap & Hardening
+# راهنمای جامع راه‌اندازی و هاردنینگ سرور اوبونتو با Ansible
+## (Ubuntu Server Bootstrap & Production Hardening)
 
-An idempotent, production-grade Ansible automation repository to bootstrap, harden, and maintain raw **Ubuntu LTS (22.04 Jammy & 24.04 Noble)** servers from a clean baseline.
+این ریپوزیتوری یک ساختار خودکار، امن و تغییرناپذیر (Idempotent) با **Ansible** است که برای تبدیل یک سرور خام **Ubuntu LTS (22.04 / 24.04)** به یک سرور امن، استاندارد و آماده بهره‌برداری در سطح پروداکشن طراحی شده است.
+
+این پروژه موفق به کسب شاخص استحکام امنیتی **Hardening Index >= 80** در ممیزی استاندارد **Lynis** شده و دارای سیستم ضد قفل‌شدگی (**Anti-Lockout**) و بازگشت خودکار (**Rollback**) است تا هیچ‌گاه دسترسی شما به سرور قطع نشود.
 
 ---
 
-## Architecture Overview
+## 🎯 فرآیند کلی کار در یک نگاه (Lifecycle)
 
-This project separates machine management into two distinct lifecycle phases backed by architectural decision records in [`docs/adr/`](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/):
+مدیریت سرور در این پروژه به **۳ مرحله کاملاً شفاف و مستقل** تقسیم شده است:
 
 ```
-                        +----------------------------------+
-                        | Raw / Greenfield Server          |
-                        | (Root or Initial Provider User)  |
-                        +-----------------+----------------+
-                                          |
-                                          | Phase 1: bootstrap.yml
-                                          v
-                        +----------------------------------+
-                        | Dedicated Automation User        |
-                        | - User: ansible-admin            |
-                        | - Key: Ed25519 authentication    |
-                        | - Sudo: Passwordless drop-in     |
-                        +-----------------+----------------+
-                                          |
-                                          | Phase 2: site.yml
-                                          v
-  +---------------------------------------------------------------------------------+
-  | Hardened Production Host                                                        |
-  | ├── System: UTC Timezone, systemd-timesyncd, baseline diagnostics               |
-  | ├── SSH: Modern cryptographic baseline, root & password authentication disabled|
-  | ├── Firewall: UFW default-deny ingress, parameterized ports                     |
-  | ├── Intrusion Defense: Fail2ban with systemd-journald backend & progressive ban |
-  | ├── Kernel: sysctl network/memory hardening, blacklisted legacy filesystems      |
-  | ├── Mandatory Access Control: AppArmor active and enforced                      |
-  | ├── System Auditing: Auditd file modification and privilege escalation rules    |
-  | └── Updates: Automated security patching with zero uncontrolled reboots         |
-  +---------------------------------------------------------------------------------+
-                                          |
-                                          | Phase 3: verify.yml
-                                          v
-                        +----------------------------------+
-                        | Automated Security Audit (13/13) |
-                        | External Network & Policy Checks |
-                        +----------------------------------+
+[سرور خام تازه خریداری‌شده]
+         │
+         ▼
+[مرحله ۱: bootstrap.yml] ──► ورود یک‌باره با پسورد/روت ──► ساخت کاربر ansible-admin + کلید SSH + دسترسی sudo
+         │
+         ▼
+[مرحله ۲: site.yml]      ──► ورود فقط با کلید SSH      ──► هاردنینگ کامل SSH، فایروال UFW، Fail2ban، کرنل و آپدیت خودکار
+         │
+         ▼
+[مرحله ۳: verify.yml]    ──► ممیزی بدون تغییر سیستم    ──► بررسی ۱۹ شاخص امنیتی + تست Lynis (امتیاز بالای ۸۰)
 ```
 
 ---
 
-## Directory Structure
+## 🛠️ پیش‌نیازها روی سیستم شما (Control Node)
 
-```
-.
-├── ansible.cfg                          # Optimized Ansible configuration (ControlMaster, sudo)
-├── bootstrap.yml                        # Phase 1: Initial user bootstrap & key injection
-├── site.yml                             # Phase 2: Ongoing operational hardening & maintenance
-├── verify.yml                           # Audit: Non-mutating automated verification playbook
-├── inventories/
-│   ├── test/
-│   │   ├── hosts.ini                    # Test environment inventory
-│   │   └── group_vars/all.yml           # Test environment variable declarations
-│   └── production/
-│       ├── hosts.ini                    # Production environment inventory
-│       └── group_vars/all.yml           # Production environment variable declarations
-├── files/
-│   └── ssh_keys/
-│       ├── ansible_admin                # (Ignored in git) Ed25519 private key
-│       └── ansible_admin.pub            # Ed25519 public key deployed to automation user
-├── docs/
-│   ├── adr/                             # Architectural Decision Records (ADRs 0001-0005)
-│   └── agents/                          # Project issue-tracker and domain doc definitions
-├── GLOSSARY.md                          # Domain model terminology and naming conventions
-└── roles/
-    ├── bootstrap/                       # User creation, sudoers drop-in, authorized_keys
-    ├── system/                          # UTC timezone, systemd-timesyncd, diagnostic packages
-    ├── ssh/                             # Modern cryptographic baseline, Anti-Lockout safety
-    ├── firewall/                        # UFW default-deny, Fail2ban journald protection
-    ├── security/                        # Sysctl network tuning, filesystem blacklists, AppArmor, auditd
-    └── updates/                         # Unattended-upgrades with disabled automatic reboots
-```
+این دستورات را روی سیستم خودتان (لینوکس، مک یا WSL ویندوز) اجرا کنید:
+
+1. **نصب پایتون و ابزارهای Ansible:**
+   ```bash
+   sudo apt update
+   sudo apt install -y python3 python3-pip ansible sshpass
+   ```
+   *(نکته: پکیج `sshpass` فقط برای لاگین اولیه با پسورد در مرحله ۱ نیاز است).*
+
+2. **بررسی یا ساخت کلید SSH اختصاصی ادمین:**
+   این پروژه از کلید امن Ed25519 واقع در مسیر `files/ssh_keys/ansible_admin` استفاده می‌کند. اگر کلید را ندارید، با دستور زیر آن را بسازید:
+   ```bash
+   mkdir -p files/ssh_keys
+   ssh-keygen -t ed25519 -f files/ssh_keys/ansible_admin -C "ansible-admin@bootstrap" -N ""
+   ```
+   *(فایل عمومی `files/ssh_keys/ansible_admin.pub` روی سرورها کپی می‌شود و فایل خصوصی نزد شما می‌ماند).*
 
 ---
 
-## Quick Start Guide
+## 🚀 راهنمای سریع استفاده (در ۳ گام)
 
-### 1. Requirements on Control Node
-- Python 3.10+
-- Ansible Core 2.16+
-- `sshpass` (only required for initial bootstrap when connecting with password)
+### گام ۰: تنظیم آدرس IP سرور
 
-### 2. Configure Inventory
-Update `inventories/test/hosts.ini` (or `inventories/production/hosts.ini`) with your target host IP:
+فایل اینونتوری تست (`inventories/test/hosts.ini`) یا پروداکشن (`inventories/production/hosts.ini`) را باز کنید و آدرس IP سرور خود را بنویسید:
+
 ```ini
 [all]
-my-node-01 ansible_host=203.0.113.10 ansible_port=22
-```
+my-server ansible_host=5.39.221.226 ansible_port=22
 
-### 3. Step 1: Run Bootstrap Phase (One-Time Execution)
-Execute `bootstrap.yml` with the server's initial root or provider credentials:
-```bash
-ansible-playbook bootstrap.yml -u <initial_user> -k -K
+[ubuntu_servers]
+my-server
 ```
-*Creates the `ansible-admin` user, injects the Ed25519 public key, and configures passwordless sudo.*
-
-### 4. Step 2: Run Operations Phase (Idempotent Hardening)
-Execute `site.yml` to apply the complete security baseline. No password prompts required:
-```bash
-ansible-playbook site.yml
-```
-*Applies system configuration, SSH hardening with Anti-Lockout verification, UFW packet filtering, Fail2ban, sysctl parameters, AppArmor, auditd, and unattended updates.*
-
-### 5. Step 3: Run Security Verification Audit
-Run the automated non-mutating audit playbook:
-```bash
-ansible-playbook verify.yml
-```
-*Validates that password login is rejected, root login is rejected, UFW is active and denying inbound traffic, Fail2ban is active, AppArmor is running, auditd is loaded, and timezone is UTC.*
 
 ---
 
-## Core Security Features
+### گام ۱: آماده‌سازی اولیه سرور خام (`bootstrap.yml`)
 
-| Component | Policy / Configuration | Benefit |
-| :--- | :--- | :--- |
-| **Authentication** | Ed25519 Key-only authentication | Eliminates credential stuffing & brute force |
-| **Root Access** | `PermitRootLogin no` | Enforces auditable non-root administrative access |
-| **SSH Cryptography** | `chacha20-poly1305`, `curve25519`, `aes256-gcm` | Disables legacy/deprecated ciphers and MACs |
-| **Anti-Lockout** | Active session verification before reloading sshd | Prevents accidental operator lockout |
-| **Firewall** | UFW default-deny ingress, explicit port allow-list | Minimizes attack surface |
-| **Intrusion Defense**| Fail2ban monitoring systemd-journald with incremental ban | Dynamically bans brute-force attackers |
-| **Kernel Hardening** | `sysctl` SYN cookies, rp_filter, dmesg restriction | Protects against network spoofing and memory leaks |
-| **Filesystem Safety**| Blacklisted legacy modules (`cramfs`, `jffs2`, `hfs+`) | Blocks mounting of deprecated storage drivers |
-| **Mandatory Access** | AppArmor enforced on all active profiles | Limits process blast radius during exploitation |
-| **Auditing** | Auditd monitoring `/etc/passwd`, `/etc/sudoers`, `/etc/ssh` | Tracks sensitive configuration and privilege events |
-| **Patching** | Unattended-upgrades enabled, automatic reboots disabled | Automatically patches CVEs without unexpected downtime |
+این مرحله **فقط یک بار** برای هر سرور جدید اجرا می‌شود. در این گام با کاربر اولیه سرور (مثلاً `root` یا کاربر ارائه‌دهنده مثل `dev` یا `ubuntu`) لاگین کرده و کاربر عملیاتی `ansible-admin` را می‌سازیم:
+
+```bash
+# اگر لاگین اولیه با پسورد است:
+ansible-playbook -i inventories/test/hosts.ini bootstrap.yml -u root -k -K
+
+# اگر کاربر اولیه dev یا ubuntu است:
+ansible-playbook -i inventories/test/hosts.ini bootstrap.yml -u dev -k -K
+```
+
+- `-k`: درخواست پسورد SSH کاربر اولیه
+- `-K`: درخواست پسورد sudo برای ارتقای دسترسی
+
+**کاری که این مرحله انجام می‌دهد:**
+- کاربر اختصاصی و غیر روت `ansible-admin` ایجاد می‌شود.
+- کلید عمومی SSH شما در `~/.ssh/authorized_keys` آن قرار می‌گیرد.
+- دسترسی `sudo` بدون نیاز به رمز عبور برای این کاربر فعال می‌شود.
 
 ---
 
-## Architectural Decisions
+### گام ۲: امن‌سازی و هاردنینگ کامل (`site.yml`)
 
-See [`docs/adr/`](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/) for context:
-- [ADR-0001: Two-Phase Bootstrap and Operations Lifecycle Separation](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0001-two-phase-bootstrap-and-operations-separation.md)
-- [ADR-0002: UFW and Fail2ban for Network Perimeter Security](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0002-ufw-and-fail2ban-for-network-perimeter-security.md)
-- [ADR-0003: Pragmatic Production Hardening Over Strict CIS Benchmarks](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0003-pragmatic-hardening-over-strict-cis.md)
-- [ADR-0004: Modular Six-Role Repository Architecture](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0004-modular-role-architecture.md)
-- [ADR-0005: OS-Level Baseline Scope Boundary](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0005-os-baseline-scope-boundary.md)
-- [ADR-0006: Transactional SSH Access Hardening with Automated Rollback](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0006-transactional-ssh-access-hardening.md)
+از این مرحله به بعد، دیگر **هیچ رمزی نیاز نیست** و انسیبل مستقیماً با کلید SSH کاربر `ansible-admin` متصل می‌شود:
+
+```bash
+ansible-playbook -i inventories/test/hosts.ini site.yml
+```
+
+**کاری که این مرحله انجام می‌دهد:**
+- **سیستم پایه (`roles/system`):** تنظیم منطقه زمانی روی UTC، همگام‌سازی ساعت با `systemd-timesyncd`، نصب پکیج `libpam-tmpdir` و تنظیم `UMASK 027`.
+- **سرویس SSH تراکنشی (`roles/ssh`):**
+  - بستن لاگین مستقیم روت (`PermitRootLogin no`).
+  - بستن احراز هویت با رمز عبور (`PasswordAuthentication no`).
+  - ارتقای الگوریتم‌های رمزنگاری به بیس‌لاین مدرن (Ed25519, ChaCha20-Poly1305, AES-GCM).
+  - درج بنر هشدار قانونی در `/etc/issue.net`.
+  - **سیستم Anti-Lockout و Rollback:** قبل از ریلود سرویس، صحت دسترسی کلید تست می‌شود؛ در صورت هرگونه خطا، تنظیمات خودکار به قبل بازمی‌گردد.
+- **محیط امنیتی شبکه (`roles/firewall`):**
+  - فایروال UFW با سیاست بستن تمام ترافیک ورودی (`Default Deny`).
+  - باز کردن خودکار پورت‌های مجاز (مانند SSH).
+  - سرویس Fail2ban متصل به ژورنال سیستم‌عامل و اکشن مستقیم UFW با زمان مسدودسازی تصاعدی.
+- **امنیت کرنل و سیستم‌عامل (`roles/security`):**
+  - سخت‌سازی پارامترهای کرنل (`sysctl`) علیه IP Spoofing و SYN Flood.
+  - بلک‌لیست کردن درایورهای قدیمی و ناامن (`usb-storage`, `firewire`, `cramfs`, ...).
+  - مسدود کردن ذخیره Core Dump و تنظیم دسترسی `0600` برای فایل کانفیگ گراب.
+  - فعال‌سازی و انطباق کامل AppArmor و سرویس پایش امنیتی Auditd.
+- **نگهداری خودکار (`roles/updates`):**
+  - فعال‌سازی آپدیت‌های امنیتی خودکار اوبونتو (`unattended-upgrades`).
+  - جلوگیری از ریبوت‌های ناخواسته در ساعات کاری سرور.
+  - اجرای تست آزمایشی (`dry-run`) برای اطمینان از سلامت دیتابیس بسته‌ها.
+
+> 💡 **ویژگی تغییرناپذیری (Idempotency):** شما می‌توانید دستور فوق را ده بار پشت سر هم اجرا کنید؛ سیستم بدون تغییر بیهوده و در وضعیت پایدار (`changed=0`) کار را تمام می‌کند.
+
+---
+
+### گام ۳: راستی‌آزمایی و ممیزی امنیتی (`verify.yml`)
+
+برای اطمینان از اینکه همه خط‌مشی‌های امنیتی بدون کم‌وکاست اعمال شده‌اند، این پلی‌بوک ممیزی را اجرا کنید. این پلی‌بوک هیچ تغییری در سیستم ایجاد نمی‌کند و صرفاً وضعیت را اعتبارسنجی می‌کند:
+
+```bash
+ansible-playbook -i inventories/test/hosts.ini verify.yml
+```
+
+**موارد مورد بررسی (۱۹ آزمون):**
+1. فعال بودن منطقه زمانی UTC و سرویس زمانی `systemd-timesyncd`.
+2. فعال بودن سیستم امنیتی AppArmor.
+3. فعال بودن سرویس Auditd و بارگذاری کامل قوانین هاردنینگ.
+4. فعال بودن فایروال UFW و اعمال خط‌مشی `deny (incoming)`.
+5. فعال بودن محافظت Fail2ban بر روی سرویس SSH.
+6. فعال بودن سرویس آپدیت خودکار امنیتی.
+7. فعال بودن پروتکل ضد SYN-Flood در sysctl.
+8. فعال بودن محدودیت dmesg کرنل.
+9. عملکرد صحیح دسترسی بدون پسورد sudo برای `ansible-admin`.
+10. **تست خارجی:** رد قطعی لاگین با رمز عبور از شبکه بیرون.
+11. **تست خارجی:** رد قطعی لاگین کاربر روت از شبکه بیرون.
+12. **ممیزی Lynis:** تطابق شاخص استحکام امنیتی سرور با شرط **Hardening Index >= 80**.
+
+---
+
+## 🛡️ اجرای ممیزی تخصصی Lynis به صورت جداگانه
+
+رول ممیزی [roles/lynis](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/roles/lynis) با تگ‌های `[never, audit]` پیکربندی شده تا در اجرای روزمره وقت شما را نگیرد. برای اجرای اسکن عمیق امنیتی سرور با Lynis، کافی است دستور زیر را بزنید:
+
+```bash
+ansible-playbook -i inventories/test/hosts.ini site.yml --tags audit
+```
+
+خروجی امتیاز و جزئیات ممیزی را مستقیماً در ترمینال نمایش می‌دهد:
+```text
+==========================================================
+LYNIS SECURITY AUDIT REPORT SUMMARY
+==========================================================
+Hardening Index: 80 (Required Target: >= 80)
+Total Warnings Count: 0
+Total Suggestions Count: 0
+Report File: /var/log/lynis-report.dat
+Log File: /var/log/lynis.log
+==========================================================
+PASSED: Lynis Hardening Index 80 meets or exceeds the baseline threshold of 80.
+```
+
+---
+
+## ⚙️ شخصی‌سازی متغیرها (تنظیمات شبکه و سرویس‌ها)
+
+تنظیمات هر محیط در فایل `inventories/<env>/group_vars/all.yml` قرار دارد:
+
+### ۱. اضافه کردن پورت‌های جدید در فایروال:
+برای باز کردن پورت‌های اختصاصی (مثلاً HTTP/HTTPS)، به راحتی آرایه `perimeter_ingress_rules` را گسترش دهید:
+
+```yaml
+perimeter_ingress_rules:
+  - port: 22
+    proto: tcp
+    comment: "SSH daemon"
+    protect: brute_force
+
+  - port: 80
+    proto: tcp
+    comment: "Web Server HTTP"
+
+  - port: 443
+    proto: tcp
+    comment: "Web Server HTTPS"
+```
+
+### ۲. تغییر خط‌مشی آپدیت خودکار:
+```yaml
+maintenance_policy:
+  mode: security_only       # گزینه‌ها: security_only | all_updates | disabled
+  reboot_enabled: false     # آیا در صورت نیاز سرور خودکار ریبوت شود؟
+  reboot_time: "03:30"      # زمان ریبوت شبانه در صورت فعال بودن
+```
+
+---
+
+## 📁 ساختار پوشه‌های مخزن
+
+```text
+.
+├── ansible.cfg                          # کانفیگ بهینه‌شده انسیبل (ControlMaster, تایم‌اوت‌ها)
+├── bootstrap.yml                        # مرحله ۱: ساخت کاربر ادمین و تزریق کلید SSH
+├── site.yml                             # مرحله ۲: پلی‌بوک اصلی هاردنینگ و کانفیگ عملیاتی
+├── verify.yml                           # مرحله ۳: پلی‌بوک مستقل ممیزی ۱۹ گانه امنیتی
+├── inventories/
+│   ├── test/                            # موجودی و متغیرهای سرورهای تست
+│   └── production/                      # موجودی و متغیرهای سرورهای پروداکشن
+├── files/ssh_keys/                      # محل قرارگیری کلیدهای SSH اختصاصی
+├── docs/adr/                            # اسناد تصمیم‌گیری معماری (ADR 0001 تا 0008)
+├── GLOSSARY.md                          # واژه‌نامه تخصصی دامنه پروژه
+└── roles/
+    ├── bootstrap/                       # آماده‌سازی اولیه کاربر و دسترسی sudo
+    ├── system/                          # بهداشت پایه، ساعت و تایم‌زون، بسته‌های ضروری
+    ├── ssh/                             # هاردنینگ تراکنشی SSH و بنر قانونی
+    ├── firewall/                        # محیط امنیتی شبکه (UFW + Fail2ban یکپارچه)
+    ├── security/                        # تنظیمات کرنل sysctl، ماژول‌ها، AppArmor و Auditd
+    ├── updates/                         # خط‌مشی نگهداری و پچ‌های خودکار
+    └── lynis/                           # ابزار ممیزی امنیتی با پروفایل ابری
+```
+
+---
+
+## 📚 اسناد معماری (ADRs)
+
+تمام تصمیمات فنی این پروژه بر پایه دلایل مستند معماری اتخاذ شده‌اند:
+- [ADR-0001: تفکیک فاز بوت‌استرپ از فاز عملیات مداوم](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0001-two-phase-bootstrap-and-operations-separation.md)
+- [ADR-0002: استفاده از UFW و Fail2ban برای امنیت مرز شبکه](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0002-ufw-and-fail2ban-for-network-perimeter-security.md)
+- [ADR-0003: هاردنینگ عمل‌گرایانه در برابر استانداردهای شکننده CIS](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0003-pragmatic-hardening-over-strict-cis.md)
+- [ADR-0004: ساختار ماژولار رول‌های انسیبل](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0004-modular-role-architecture.md)
+- [ADR-0005: محدودیت دامنه به لایه سیستم‌عامل](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0005-os-baseline-scope-boundary.md)
+- [ADR-0006: هاردنینگ تراکنشی SSH همراه با سیستم رول‌بک خودکار](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0006-transactional-ssh-access-hardening.md)
+- [ADR-0007: معماری ماژول یکپارچه مرز شبکه (Unified Perimeter Defense)](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0007-unified-perimeter-defense-module.md)
+- [ADR-0008: معماری ماژول خط‌مشی نگهداری خودکار (Autonomous Maintenance)](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0008-autonomous-maintenance-policy-module.md)
