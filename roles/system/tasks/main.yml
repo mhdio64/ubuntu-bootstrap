@@ -51,3 +51,44 @@
     - { key: "PASS_WARN_AGE", value: "{{ system_pass_warn_age }}" }
     - { key: "SHA_CRYPT_MIN_ROUNDS", value: "{{ system_sha_crypt_min_rounds }}" }
     - { key: "SHA_CRYPT_MAX_ROUNDS", value: "{{ system_sha_crypt_max_rounds }}" }
+
+- name: Ensure /etc/security/limits.d directory exists
+  ansible.builtin.file:
+    path: /etc/security/limits.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy PAM resource limits drop-in configuration
+  ansible.builtin.template:
+    src: 99-resource-limits.conf.j2
+    dest: /etc/security/limits.d/99-resource-limits.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Ensure /etc/systemd/journald.conf.d directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy systemd-journald retention drop-in configuration
+  ansible.builtin.template:
+    src: 00-journal-size.conf.j2
+    dest: /etc/systemd/journald.conf.d/00-journal-size.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart systemd-journald
+
+- name: Deploy idle session timeout configuration to /etc/profile.d/timeout.sh
+  ansible.builtin.template:
+    src: timeout.sh.j2
+    dest: /etc/profile.d/timeout.sh
+    owner: root
+    group: root
+    mode: "0644"
