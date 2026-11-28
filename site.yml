@@ -13,7 +13,3 @@
       when: docker_enabled | default(false) | bool
       tags:
         - docker
-    - role: lynis
-      tags:
-        - never
-        - audit
