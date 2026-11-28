@@ -1,0 +1,6 @@
+# Managed by Ansible (ubuntu-bootstrap - Security Integrity Policy: Shell Session Timeout)
+if ( TMOUT={{ _security_effective_session_timeout }} ) 2>/dev/null; then
+    TMOUT={{ _security_effective_session_timeout }}
+    readonly TMOUT
+    export TMOUT
+fi

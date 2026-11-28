@@ -27,6 +27,35 @@
         | unique
       }}
 
+- name: Compile effective resource limits and hygiene policies
+  ansible.builtin.set_fact:
+    _security_effective_resource_limits: >-
+      {{
+        _security_default_resource_limits
+        | combine((system_integrity_policy.resource_limits | default({})), recursive=True)
+      }}
+    _security_effective_password_hygiene: >-
+      {{
+        _security_default_password_hygiene
+        | combine((system_integrity_policy.password_hygiene | default({})), recursive=True)
+      }}
+    _security_effective_session_timeout: >-
+      {{
+        (system_integrity_policy.session_timeout | default(_security_default_session_timeout)) | int
+      }}
+
+- name: Pre-flight assert resource limits and timeout parameters
+  ansible.builtin.assert:
+    that:
+      - (_security_effective_resource_limits.nofile_soft | int) <= (_security_effective_resource_limits.nofile_hard | int)
+      - (_security_effective_resource_limits.nproc_soft | int) <= (_security_effective_resource_limits.nproc_hard | int)
+      - (_security_effective_session_timeout | int) >= 0
+    fail_msg: >-
+      Security pre-flight failed: resource limits must satisfy soft <= hard
+      (nofile: {{ _security_effective_resource_limits.nofile_soft }} <= {{ _security_effective_resource_limits.nofile_hard }},
+       nproc: {{ _security_effective_resource_limits.nproc_soft }} <= {{ _security_effective_resource_limits.nproc_hard }})
+      and session_timeout must be >= 0.
+
 - name: Deploy kernel sysctl security hardening parameters
   ansible.builtin.template:
     src: 99-security-hardening.conf.j2
@@ -45,6 +74,28 @@
     mode: "0644"
   when: system_integrity_policy.filesystem_protection | default(true) | bool
 
+- name: Configure password hygiene and umask in /etc/login.defs
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: "^#?\\s*{{ item.key }}\\s+"
+    line: "{{ item.key }}\t{{ item.value }}"
+    state: present
+  loop:
+    - { key: "UMASK", value: "{{ _security_effective_password_hygiene.umask }}" }
+    - { key: "PASS_MAX_DAYS", value: "{{ _security_effective_password_hygiene.pass_max_days }}" }
+    - { key: "PASS_MIN_DAYS", value: "{{ _security_effective_password_hygiene.pass_min_days }}" }
+    - { key: "PASS_WARN_AGE", value: "{{ _security_effective_password_hygiene.pass_warn_age }}" }
+    - { key: "SHA_CRYPT_MIN_ROUNDS", value: "{{ _security_effective_password_hygiene.sha_crypt_min_rounds }}" }
+    - { key: "SHA_CRYPT_MAX_ROUNDS", value: "{{ _security_effective_password_hygiene.sha_crypt_max_rounds }}" }
+
+- name: Ensure /etc/security/limits.d directory exists
+  ansible.builtin.file:
+    path: /etc/security/limits.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Disable core dumps in /etc/security/limits.d/10-disable-coredumps.conf
   ansible.builtin.copy:
     dest: /etc/security/limits.d/10-disable-coredumps.conf
@@ -56,6 +107,30 @@
     group: root
     mode: "0644"
   when: system_integrity_policy.exploit_mitigations | default(true) | bool
+
+- name: Deploy PAM resource limits drop-in configuration
+  ansible.builtin.template:
+    src: 99-resource-limits.conf.j2
+    dest: /etc/security/limits.d/99-resource-limits.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Ensure /etc/profile.d directory exists
+  ansible.builtin.file:
+    path: /etc/profile.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy idle session timeout configuration to /etc/profile.d/timeout.sh
+  ansible.builtin.template:
+    src: timeout.sh.j2
+    dest: /etc/profile.d/timeout.sh
+    owner: root
+    group: root
+    mode: "0644"
 
 - name: Check if /boot/grub/grub.cfg exists
   ansible.builtin.stat:

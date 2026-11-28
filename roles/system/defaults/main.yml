@@ -1,5 +1,5 @@
 ---
-# Defaults for system role
+# Defaults for Host Environment Baseline (roles/system)
 system_timezone: "{{ timezone | default('UTC') }}"
 system_timesyncd_ntp_servers: "{{ timesyncd_ntp_servers | default(['0.ubuntu.pool.ntp.org', '1.ubuntu.pool.ntp.org', 'time.cloudflare.com', 'time.google.com']) }}"
 system_base_packages:
@@ -20,25 +20,8 @@ system_base_packages:
   - debsums
   - apt-show-versions
 
-# Login and password hygiene parameters (/etc/login.defs)
-system_umask: "027"
-system_pass_max_days: 90
-system_pass_min_days: 1
-system_pass_warn_age: 7
-system_sha_crypt_min_rounds: 5000
-system_sha_crypt_max_rounds: 50000
-
-# PAM Resource Limits (/etc/security/limits.d/99-resource-limits.conf)
-system_limit_nofile_soft: 65535
-system_limit_nofile_hard: 65535
-system_limit_nproc_soft: 32768
-system_limit_nproc_hard: 32768
-
 # Journald Retention Policy (/etc/systemd/journald.conf.d/99-journal-size.conf)
 system_journald_storage: "persistent"
 system_journald_max_use: "1G"
 system_journald_max_file_size: "100M"
 system_journald_max_retention: "1month"
-
-# Idle Session Timeout (/etc/profile.d/timeout.sh)
-system_session_timeout: 900

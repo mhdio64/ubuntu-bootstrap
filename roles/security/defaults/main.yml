@@ -9,6 +9,23 @@ system_integrity_policy:
   mandatory_access_control: apparmor
   audit_compliance: baseline
 
+# Internal default sub-dictionaries (combined with caller overrides to ensure backward compatibility)
+_security_default_resource_limits:
+  nofile_soft: 65535
+  nofile_hard: 65535
+  nproc_soft: 32768
+  nproc_hard: 32768
+
+_security_default_password_hygiene:
+  umask: "027"
+  pass_max_days: 90
+  pass_min_days: 1
+  pass_warn_age: 7
+  sha_crypt_min_rounds: 5000
+  sha_crypt_max_rounds: 50000
+
+_security_default_session_timeout: 900
+
 # Optional operator sysctl overrides (empty by default)
 system_integrity_custom_sysctls: {}
 
