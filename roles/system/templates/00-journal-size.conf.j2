@@ -1,0 +1,5 @@
+# Managed by Ansible (ubuntu-bootstrap - Systemd Journal Retention)
+[Journal]
+SystemMaxUse={{ system_journald_max_use | default('1G') }}
+SystemMaxFileSize={{ system_journald_max_file_size | default('100M') }}
+MaxRetentionSec={{ system_journald_max_retention | default('1month') }}

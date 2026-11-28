@@ -1,0 +1,5 @@
+#!/bin/sh
+# Managed by Ansible (ubuntu-bootstrap - Session Timeout)
+TMOUT={{ system_session_timeout | default(900) }}
+readonly TMOUT
+export TMOUT
