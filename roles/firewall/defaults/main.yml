@@ -16,10 +16,11 @@ perimeter_ban_policy:
   increment: true
 
 # Internal perimeter invariants (hidden from standard caller configuration)
-perimeter_default_input_policy: deny
-perimeter_default_output_policy: allow
-perimeter_logging: "on"
-perimeter_state: enabled
+perimeter_default_input_policy: drop
+perimeter_default_output_policy: accept
+perimeter_default_forward_policy: drop
+perimeter_state: started
+perimeter_enabled: true
 
-# Container Perimeter Isolation (DOCKER-USER chain interception)
+# Container Perimeter Isolation (forward chain filtering)
 perimeter_docker_isolation: true

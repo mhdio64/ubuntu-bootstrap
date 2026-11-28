@@ -4,6 +4,7 @@
     name: fail2ban
     state: restarted
 
-- name: Reload ufw
-  community.general.ufw:
+- name: Reload nftables
+  ansible.builtin.service:
+    name: nftables
     state: reloaded
