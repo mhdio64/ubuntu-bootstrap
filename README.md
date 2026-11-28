@@ -157,10 +157,10 @@ ansible-playbook -i inventories/test/hosts.ini verify.yml
 
 ## 🛡️ اجرای ممیزی تخصصی Lynis به صورت جداگانه
 
-رول ممیزی [roles/lynis](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/roles/lynis) با تگ‌های `[never, audit]` پیکربندی شده تا در اجرای روزمره وقت شما را نگیرد. برای اجرای اسکن عمیق امنیتی سرور با Lynis، کافی است دستور زیر را بزنید:
+ابزار ممیزی Lynis به‌صورت یک **Compliance Audit Adapter** درون پلی‌بوک اعتبارسنجی (`verify.yml`) قرار گرفته است تا نقش‌های عملیاتی در `roles/` منحصراً ماژول‌های اعمال وضعیت پایدار باشند. برای اجرای اسکن عمیق امنیتی سرور با Lynis، کافی است تگ `lynis` را در پلی‌بوک ممیزی اجرا کنید:
 
 ```bash
-ansible-playbook -i inventories/test/hosts.ini site.yml --tags audit
+ansible-playbook -i inventories/test/hosts.ini verify.yml --tags lynis
 ```
 
 خروجی امتیاز و جزئیات ممیزی را مستقیماً در ترمینال نمایش می‌دهد:
@@ -274,8 +274,7 @@ system_integrity_policy:
     ├── firewall/                        # محیط امنیتی شبکه (nftables + Fail2ban + ایزوله‌سازی کانتینرها)
     ├── security/                        # ماژول یکپارچگی سیستم و دفاع هسته (Sysctl + AppArmor + Auditd)
     ├── updates/                         # خط‌مشی نگهداری و پچ‌های خودکار
-    ├── docker/                          # ماژول اختیاری Docker CE و Docker Compose
-    └── lynis/                           # ابزار ممیزی امنیتی با پروفایل ابری
+    └── docker/                          # ماژول اختیاری Docker CE و Docker Compose
 ```
 
 ---

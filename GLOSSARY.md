@@ -25,7 +25,7 @@ A validation sequence and verification check executed before severing legacy acc
 _Avoid_: Fallback script, failsafe bypass
 
 **Composable Role**:
-A self-contained, single-responsibility Ansible role within `roles/` providing explicit `defaults/main.yml`, isolated tasks, and dedicated handlers that can be tested independently.
+A self-contained, single-responsibility, idempotent state-enforcing Ansible role within `roles/` providing explicit `defaults/main.yml`, isolated tasks, and dedicated handlers that can be tested independently. Non-state-enforcing scanning tools are decoupled into audit adapters.
 _Avoid_: Sub-playbook, task list, monolithic role
 
 **Cryptographic Baseline**:
@@ -37,7 +37,7 @@ A deep module architecture combining declarative intent (`ssh_access_policy`), a
 _Avoid_: Safe reload, rollback script, manual recovery, raw sshd settings
 
 **Verification Playbook**:
-A non-mutating audit playbook (`verify.yml`) that validates compliance with the security baseline (e.g. testing rejected password login, active firewall, running auditd, UTC clock sync) without modifying host state.
+A non-mutating audit playbook (`verify.yml`) that validates compliance with the security baseline (e.g. testing rejected password login, active firewall, running auditd, UTC clock sync) and encapsulates external compliance audit adapters (such as Lynis via `--tags lynis`) without polluting operational roles.
 _Avoid_: Healthcheck script, smoke test
 
 **Scope Boundary**:
