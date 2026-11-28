@@ -133,7 +133,7 @@
               -o StrictHostKeyChecking=no
               -o PreferredAuthentications=password
               -o ConnectTimeout=5
-              -p {{ ssh_port | default(22) }}
+              -p {{ (ssh_port if (ssh_port is defined) else (ssh_access_policy.port if (ssh_access_policy is defined and ssh_access_policy.port is defined) else 22)) }}
               dev@{{ ansible_host | default(inventory_hostname) }}
       register: audit_ssh_password_reject
       delegate_to: localhost
@@ -147,7 +147,7 @@
               -o StrictHostKeyChecking=no
               -o PreferredAuthentications=publickey,password
               -o ConnectTimeout=5
-              -p {{ ssh_port | default(22) }}
+              -p {{ (ssh_port if (ssh_port is defined) else (ssh_access_policy.port if (ssh_access_policy is defined and ssh_access_policy.port is defined) else 22)) }}
               root@{{ ansible_host | default(inventory_hostname) }}
       register: audit_ssh_root_reject
       delegate_to: localhost

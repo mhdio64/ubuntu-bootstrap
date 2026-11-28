@@ -1,28 +1,34 @@
 # Managed by Ansible (ubuntu-bootstrap - SSH Hardening)
-Port {{ ssh_port }}
-PermitRootLogin {{ ssh_permit_root_login }}
-PasswordAuthentication {{ ssh_password_authentication }}
-PubkeyAuthentication {{ ssh_pubkey_authentication }}
+Port {{ _ssh_effective_policy.port }}
+PermitRootLogin {{ 'yes' if (_ssh_effective_policy.permit_root_login | bool) else 'no' }}
+PasswordAuthentication {{ 'yes' if (_ssh_effective_policy.password_authentication | bool) else 'no' }}
+PubkeyAuthentication {{ 'yes' if (_ssh_effective_policy.pubkey_authentication | default(true) | bool) else 'no' }}
 KbdInteractiveAuthentication no
 ChallengeResponseAuthentication no
 UsePAM yes
-LogLevel {{ ssh_log_level | default('VERBOSE') }}
-X11Forwarding {{ ssh_x11_forwarding }}
-MaxAuthTries {{ ssh_max_auth_tries }}
-MaxSessions {{ ssh_max_sessions | default(2) }}
-ClientAliveInterval {{ ssh_client_alive_interval }}
-ClientAliveCountMax {{ ssh_client_alive_count_max }}
-TCPKeepAlive {{ ssh_tcp_keep_alive | default('no') }}
-UseDNS {{ ssh_use_dns | default('no') }}
-Compression {{ ssh_compression | default('no') }}
-AllowAgentForwarding {{ ssh_allow_agent_forwarding | default('no') }}
-AllowTcpForwarding {{ ssh_allow_tcp_forwarding | default('no') }}
+LogLevel {{ _ssh_effective_policy.log_level | default('VERBOSE') }}
+X11Forwarding {{ 'yes' if (_ssh_effective_policy.x11_forwarding | default(false) | bool) else 'no' }}
+MaxAuthTries {{ _ssh_effective_policy.max_auth_tries | default(3) }}
+MaxSessions {{ _ssh_effective_policy.max_sessions | default(2) }}
+ClientAliveInterval {{ _ssh_effective_policy.client_alive_interval | default(300) }}
+ClientAliveCountMax {{ _ssh_effective_policy.client_alive_count_max | default(2) }}
+TCPKeepAlive {{ 'yes' if (_ssh_effective_policy.tcp_keep_alive | default(false) | bool) else 'no' }}
+UseDNS {{ 'yes' if (_ssh_effective_policy.use_dns | default(false) | bool) else 'no' }}
+Compression {{ 'yes' if (_ssh_effective_policy.compression | default(false) | bool) else 'no' }}
+AllowAgentForwarding {{ 'yes' if (_ssh_effective_policy.allow_agent_forwarding | default(false) | bool) else 'no' }}
+AllowTcpForwarding {{ 'yes' if (_ssh_effective_policy.allow_tcp_forwarding | default(false) | bool) else 'no' }}
 
-{% if ssh_banner_enabled | default(true) %}
-Banner {{ ssh_banner_path | default('/etc/issue.net') }}
+{% if _ssh_effective_policy.banner is defined and (_ssh_effective_policy.banner | bool) %}
+Banner {{ _ssh_effective_policy.banner_path | default('/etc/issue.net') }}
 {% endif %}
 
 # Modern Cryptographic Baseline
-Ciphers {{ ssh_ciphers | join(',') }}
-KexAlgorithms {{ ssh_kex_algorithms | join(',') }}
-MACs {{ ssh_macs | join(',') }}
+Ciphers {{ _ssh_baseline_ciphers | join(',') }}
+KexAlgorithms {{ _ssh_baseline_kex_algorithms | join(',') }}
+MACs {{ _ssh_baseline_macs | join(',') }}
+
+{% if _ssh_effective_policy.custom_directives is defined and _ssh_effective_policy.custom_directives %}
+{% for key, val in _ssh_effective_policy.custom_directives.items() %}
+{{ key }} {{ val }}
+{% endfor %}
+{% endif %}

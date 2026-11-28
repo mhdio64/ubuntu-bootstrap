@@ -3,7 +3,7 @@
 
 # Unified Ingress Interface
 perimeter_ingress_rules:
-  - port: "{{ ssh_port | default(22) }}"
+  - port: "{{ (ssh_port if (ssh_port is defined) else (ssh_access_policy.port if (ssh_access_policy is defined and ssh_access_policy.port is defined) else 22)) }}"
     proto: tcp
     comment: "SSH daemon"
     protect: brute_force
