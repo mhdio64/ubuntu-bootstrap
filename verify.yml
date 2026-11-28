@@ -19,6 +19,21 @@
       changed_when: false
       failed_when: audit_timesyncd.stdout.strip() != 'active'
 
+    - name: Audit - Verify PAM resource limits configuration
+      ansible.builtin.command:
+        cmd: grep -q "nofile" /etc/security/limits.d/99-resource-limits.conf
+      changed_when: false
+
+    - name: Audit - Verify systemd-journald retention drop-in configuration
+      ansible.builtin.command:
+        cmd: grep -q "SystemMaxUse" /etc/systemd/journald.conf.d/00-journal-size.conf
+      changed_when: false
+
+    - name: Audit - Verify session idle timeout profile script
+      ansible.builtin.command:
+        cmd: grep -q "TMOUT=" /etc/profile.d/timeout.sh
+      changed_when: false
+
     - name: Audit - Verify AppArmor status
       ansible.builtin.command:
         cmd: aa-status --enabled
