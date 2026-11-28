@@ -1,4 +1,6 @@
 ---
+# Tasks for Host Environment Baseline (roles/system)
+
 - name: Set system timezone to UTC
   block:
     - name: Write /etc/timezone
@@ -38,48 +40,6 @@
     update_cache: true
     cache_valid_time: 3600
 
-- name: Configure password hygiene and umask in /etc/login.defs
-  ansible.builtin.lineinfile:
-    path: /etc/login.defs
-    regexp: "^#?\\s*{{ item.key }}\\s+"
-    line: "{{ item.key }}\t{{ item.value }}"
-    state: present
-  loop:
-    - { key: "UMASK", value: "{{ system_umask }}" }
-    - { key: "PASS_MAX_DAYS", value: "{{ system_pass_max_days }}" }
-    - { key: "PASS_MIN_DAYS", value: "{{ system_pass_min_days }}" }
-    - { key: "PASS_WARN_AGE", value: "{{ system_pass_warn_age }}" }
-    - { key: "SHA_CRYPT_MIN_ROUNDS", value: "{{ system_sha_crypt_min_rounds }}" }
-    - { key: "SHA_CRYPT_MAX_ROUNDS", value: "{{ system_sha_crypt_max_rounds }}" }
-
-- name: Pre-flight assert resource limits and timeout parameters
-  ansible.builtin.assert:
-    that:
-      - (system_limit_nofile_soft | int) <= (system_limit_nofile_hard | int)
-      - (system_limit_nproc_soft | int) <= (system_limit_nproc_hard | int)
-      - (system_session_timeout | int) >= 0
-    fail_msg: >-
-      System pre-flight failed: resource limits must satisfy soft <= hard
-      (nofile: {{ system_limit_nofile_soft }} <= {{ system_limit_nofile_hard }},
-       nproc: {{ system_limit_nproc_soft }} <= {{ system_limit_nproc_hard }})
-      and timeout must be >= 0.
-
-- name: Ensure /etc/security/limits.d directory exists
-  ansible.builtin.file:
-    path: /etc/security/limits.d
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-
-- name: Deploy PAM resource limits drop-in configuration
-  ansible.builtin.template:
-    src: 99-resource-limits.conf.j2
-    dest: /etc/security/limits.d/99-resource-limits.conf
-    owner: root
-    group: root
-    mode: "0644"
-
 - name: Ensure /etc/systemd/journald.conf.d directory exists
   ansible.builtin.file:
     path: /etc/systemd/journald.conf.d
@@ -110,22 +70,6 @@
     group: root
     mode: "0644"
   notify: Restart systemd-journald
-
-- name: Ensure /etc/profile.d directory exists
-  ansible.builtin.file:
-    path: /etc/profile.d
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-
-- name: Deploy idle session timeout configuration to /etc/profile.d/timeout.sh
-  ansible.builtin.template:
-    src: timeout.sh.j2
-    dest: /etc/profile.d/timeout.sh
-    owner: root
-    group: root
-    mode: "0644"
 
 - name: Flush handlers to apply system daemon configurations immediately
   ansible.builtin.meta: flush_handlers

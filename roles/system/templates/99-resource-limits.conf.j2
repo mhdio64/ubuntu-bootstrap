@@ -1,9 +1,0 @@
-# Managed by Ansible (ubuntu-bootstrap - PAM Resource Limits)
-* soft nofile {{ system_limit_nofile_soft | default(65535) }}
-* hard nofile {{ system_limit_nofile_hard | default(65535) }}
-* soft nproc {{ system_limit_nproc_soft | default(32768) }}
-* hard nproc {{ system_limit_nproc_hard | default(32768) }}
-root soft nofile {{ system_limit_nofile_soft | default(65535) }}
-root hard nofile {{ system_limit_nofile_hard | default(65535) }}
-root soft nproc {{ system_limit_nproc_soft | default(32768) }}
-root hard nproc {{ system_limit_nproc_hard | default(32768) }}

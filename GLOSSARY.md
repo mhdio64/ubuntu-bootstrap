@@ -61,6 +61,6 @@ A firewall interception mechanism defined within the native packet filtering rul
 _Avoid_: Docker firewall fix, iptables script, docker bypass patch, ufw after.rules hack
 
 **System Integrity Policy**:
-A deep module architecture combining kernel memory exploit mitigations, filesystem/network protocol driver blacklisting, Mandatory Access Control (AppArmor), and audit logging (Auditd) behind a single intent-driven integrity contract, with dynamic seam resolution for container packet forwarding and post-deployment anti-regressive assertions.
+A deep module architecture combining kernel memory exploit mitigations, filesystem/network protocol driver blacklisting, Mandatory Access Control (AppArmor), audit logging (Auditd), PAM resource limits, login password hygiene, and shell session timeout enforcement behind a single intent-driven integrity contract, with dynamic seam resolution for container packet forwarding and post-deployment anti-regressive assertions.
 _Avoid_: Sysctl tweaks, security role, kernel settings
 
