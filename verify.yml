@@ -61,6 +61,13 @@
         'table inet filter' not in audit_nftables_ruleset.stdout or
         'hook input priority filter; policy drop' not in audit_nftables_ruleset.stdout
 
+    - name: Audit - Verify legacy UFW is not active
+      ansible.builtin.command:
+        cmd: systemctl is-active ufw
+      register: audit_ufw_inactive
+      changed_when: false
+      failed_when: audit_ufw_inactive.stdout.strip() == 'active'
+
     - name: Audit - Verify Fail2ban is active and monitoring sshd jail
       ansible.builtin.command:
         cmd: fail2ban-client status sshd
@@ -204,7 +211,8 @@
           register: audit_docker_user_rules
           changed_when: false
           failed_when: >
-            'iifname "docker*"' not in audit_docker_user_rules.stdout
+            'iifname "docker*"' not in audit_docker_user_rules.stdout or
+            'policy drop' not in audit_docker_user_rules.stdout
 
     - name: Audit - Summary Report
       ansible.builtin.debug:

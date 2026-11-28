@@ -1,7 +1,8 @@
 #!/usr/sbin/nft -f
 # Managed by Ansible (ubuntu-bootstrap - Unified Perimeter Defense)
 
-flush ruleset
+table inet filter
+delete table inet filter
 
 table inet filter {
     chain input {
@@ -27,23 +28,27 @@ table inet filter {
 
         # Ingress allowed rules
 {% for rule in perimeter_ingress_rules | default([]) %}
-{% set proto = rule.proto | default('tcp') %}
-{% set port = rule.port | string %}
+{% set proto = rule.proto | default('tcp') | lower %}
+{% set port = (rule.port | string) | replace(':', '-') %}
 {% set comment = rule.comment | default('Ingress rule') %}
+{% set saddr_clause = '' %}
 {% if rule.source is defined and rule.source %}
-{% if '.' in (rule.source | string) %}
-        ip saddr {{ rule.source }} {{ proto }} dport {{ port }} accept comment "{{ comment }}"
+{% if ':' in (rule.source | string) %}
+{% set saddr_clause = 'ip6 saddr ' ~ rule.source ~ ' ' %}
 {% else %}
-        ip6 saddr {{ rule.source }} {{ proto }} dport {{ port }} accept comment "{{ comment }}"
+{% set saddr_clause = 'ip saddr ' ~ rule.source ~ ' ' %}
 {% endif %}
+{% endif %}
+{% if proto == 'any' %}
+        {{ saddr_clause }}meta l4proto { tcp, udp } th dport {{ port }} accept comment "{{ comment }}"
 {% else %}
-        {{ proto }} dport {{ port }} accept comment "{{ comment }}"
+        {{ saddr_clause }}{{ proto }} dport {{ port }} accept comment "{{ comment }}"
 {% endif %}
 {% endfor %}
     }
 
     chain forward {
-        type filter hook forward priority filter; policy {{ perimeter_default_forward_policy | default('drop') }};
+        type filter hook forward priority filter; policy {{ 'drop' if (perimeter_docker_isolation | default(true) | bool) else 'accept' }};
 
         # Established and related forwarded connections
         ct state established,related accept
@@ -51,16 +56,9 @@ table inet filter {
         # Drop invalid forwarded packets
         ct state invalid drop
 
-{% if perimeter_docker_isolation | default(true) | bool %}
-        # Container Perimeter Isolation (ADR-0009 / ADR-0011)
-        # Allow container egress to public networks and LAN
+        # Container outbound egress (allow container traffic to WAN/LAN)
         iifname "docker*" accept comment "Allow Docker outbound"
         iifname "br-*" accept comment "Allow Docker Compose bridges outbound"
-
-        # Allow inter-container communication on bridge interfaces
-        iifname "docker*" oifname "docker*" accept comment "Allow Docker internal"
-        iifname "br-*" oifname "br-*" accept comment "Allow Docker Compose internal"
-{% endif %}
     }
 
     chain output {

@@ -2,6 +2,48 @@
 # Unified Perimeter Defense (roles/firewall) - Native nftables & Fail2ban
 
 # -------------------------------------------------------------------------
+# Anti-Lockout Pre-flight Check
+# -------------------------------------------------------------------------
+- name: "Anti-Lockout Pre-flight: Assert SSH port is allowed in perimeter ingress rules"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (perimeter_ingress_rules | default([]) | selectattr('port', 'defined') | selectattr('port', 'equalto', ssh_port | default(22) | int) | selectattr('proto', 'defined') | selectattr('proto', 'in', ['tcp', 'any']) | list | length > 0) or
+        (perimeter_ingress_rules | default([]) | selectattr('port', 'defined') | selectattr('port', 'equalto', ssh_port | default(22) | string) | selectattr('proto', 'defined') | selectattr('proto', 'in', ['tcp', 'any']) | list | length > 0) or
+        ((ssh_port | default(22) | int) in (perimeter_ingress_rules | default([]) | rejectattr('proto', 'defined') | map(attribute='port') | map('int') | list))
+    fail_msg: >-
+      Anti-Lockout pre-flight failed: SSH port {{ ssh_port | default(22) }} with tcp/any protocol is not present
+      in perimeter_ingress_rules. Permitting firewall activation would lock out automation.
+    success_msg: "Anti-Lockout pre-flight verified: SSH port {{ ssh_port | default(22) }} is allowed."
+
+# -------------------------------------------------------------------------
+# nftables & Fail2ban Package Installation
+# -------------------------------------------------------------------------
+- name: Install nftables and Fail2ban packages
+  ansible.builtin.apt:
+    name:
+      - nftables
+      - fail2ban
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# -------------------------------------------------------------------------
+# Declarative nftables Ruleset Deployment
+# -------------------------------------------------------------------------
+- name: Deploy declarative nftables configuration to /etc/nftables.conf
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0755"
+    validate: "/usr/sbin/nft -c -f %s"
+  notify:
+    - Reload nftables
+    - Restart fail2ban
+
+# -------------------------------------------------------------------------
 # UFW Teardown & Decommissioning
 # -------------------------------------------------------------------------
 - name: Check if UFW binary is present
@@ -20,59 +62,28 @@
       changed_when: false
       failed_when: false
 
-    - name: Stop and mask UFW service
+    - name: Stop and disable UFW service
       ansible.builtin.systemd:
         name: ufw
         state: stopped
         enabled: false
-        masked: true
       failed_when: false
 
-- name: Ensure UFW package is absent
-  ansible.builtin.apt:
-    name: ufw
-    state: absent
-    purge: true
+    - name: Flush legacy packet filter ruleset
+      ansible.builtin.command:
+        cmd: nft flush ruleset
+      changed_when: false
+      failed_when: false
+
+    - name: Ensure UFW package is absent
+      ansible.builtin.apt:
+        name: ufw
+        state: absent
+        purge: true
 
 # -------------------------------------------------------------------------
-# nftables & Fail2ban Package Installation
+# Service Management
 # -------------------------------------------------------------------------
-- name: Install nftables and Fail2ban packages
-  ansible.builtin.apt:
-    name:
-      - nftables
-      - fail2ban
-    state: present
-    update_cache: true
-    cache_valid_time: 3600
-
-# -------------------------------------------------------------------------
-# Anti-Lockout Pre-flight Check
-# -------------------------------------------------------------------------
-- name: "Anti-Lockout Pre-flight: Assert SSH port is allowed in perimeter ingress rules"
-  ansible.builtin.assert:
-    that:
-      - "(ssh_port | default(22) | int) in (perimeter_ingress_rules | map(attribute='port') | map('int') | list)"
-    fail_msg: >-
-      Anti-Lockout pre-flight failed: SSH port {{ ssh_port | default(22) }} is not present
-      in perimeter_ingress_rules. Permitting firewall activation would lock out automation.
-    success_msg: "Anti-Lockout pre-flight verified: SSH port {{ ssh_port | default(22) }} is allowed."
-
-# -------------------------------------------------------------------------
-# Declarative nftables Ruleset Deployment
-# -------------------------------------------------------------------------
-- name: Deploy declarative nftables configuration to /etc/nftables.conf
-  ansible.builtin.template:
-    src: nftables.conf.j2
-    dest: /etc/nftables.conf
-    owner: root
-    group: root
-    mode: "0755"
-    validate: "/usr/sbin/nft -c -f %s"
-  notify:
-    - Reload nftables
-    - Restart fail2ban
-
 - name: Ensure nftables service is enabled and started
   ansible.builtin.service:
     name: nftables
@@ -98,11 +109,16 @@
     enabled: true
 
 # -------------------------------------------------------------------------
-# Anti-Lockout Post-flight Verification
+# Flush Handlers & Anti-Lockout Post-flight Verification
 # -------------------------------------------------------------------------
+- name: Flush handlers to activate firewall and intrusion protection before verification
+  ansible.builtin.meta: flush_handlers
+
 - name: "Anti-Lockout Post-flight: Verify SSH port responsiveness"
   ansible.builtin.wait_for:
+    host: "{{ ansible_host | default(inventory_hostname) }}"
     port: "{{ ssh_port | default(22) | int }}"
-    host: 127.0.0.1
     timeout: 10
     state: started
+  delegate_to: localhost
+  become: false

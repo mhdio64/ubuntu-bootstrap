@@ -5,7 +5,7 @@ findtime = {{ perimeter_ban_policy.findtime | default('10m') }}
 maxretry = {{ perimeter_ban_policy.maxretry | default(5) }}
 backend = systemd
 banaction = nftables-multiport
-banaction_allports = nftables-multiport
+banaction_allports = nftables-allports
 
 {% if perimeter_ban_policy.increment | default(true) %}
 bantime.increment = true
