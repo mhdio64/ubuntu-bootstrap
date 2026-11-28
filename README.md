@@ -94,7 +94,7 @@ ansible-playbook -i inventories/test/hosts.ini site.yml
 ```
 
 **کاری که این مرحله انجام می‌دهد:**
-- **سیستم پایه (`roles/system`):** تنظیم منطقه زمانی روی UTC، همگام‌سازی ساعت با `systemd-timesyncd`، نصب پکیج `libpam-tmpdir` و تنظیم `UMASK 027`.
+- **سیستم پایه (`roles/system`):** تنظیم منطقه زمانی روی UTC، همگام‌سازی ساعت با `systemd-timesyncd`، نصب پکیج `libpam-tmpdir`، تنظیم `UMASK 027`، ارتقای سقف منابع پروسه‌ها و فایل‌های باز (`limits.d`)، کنترل حجم و ماندگاری لاگ‌های سیستم‌عامل (`journald.conf.d`) و بستن خودکار نشست‌های بیکار شل (`TMOUT`).
 - **سرویس SSH تراکنشی (`roles/ssh`):**
   - بستن لاگین مستقیم روت (`PermitRootLogin no`).
   - بستن احراز هویت با رمز عبور (`PasswordAuthentication no`).
