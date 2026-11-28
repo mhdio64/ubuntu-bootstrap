@@ -28,7 +28,7 @@ table inet filter {
 
         # Ingress allowed rules
 {% set active_port = ansible_port | default(22) | int %}
-{% set target_port = ssh_port | default(22) | int %}
+{% set target_port = _firewall_target_ssh_port | default(ssh_port | default(22)) | int %}
 {% if active_port != target_port %}
         tcp dport {{ active_port }} accept comment "Active Ansible connection port (migration transition)"
 {% endif %}

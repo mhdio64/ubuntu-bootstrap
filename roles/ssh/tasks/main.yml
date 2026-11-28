@@ -7,9 +7,31 @@
     group: root
     mode: "0755"
 
+- name: Compile effective SSH access policy
+  ansible.builtin.set_fact:
+    _ssh_effective_policy: >-
+      {{
+        _ssh_default_access_policy
+        | combine(ssh_access_policy | default({}))
+        | combine({
+            'port': (ssh_port if (ssh_port is defined) else (ssh_access_policy.port if (ssh_access_policy is defined and ssh_access_policy.port is defined) else _ssh_default_access_policy.port)) | int,
+            'permit_root_login': (ssh_permit_root_login if (ssh_permit_root_login is defined) else (ssh_access_policy.permit_root_login if (ssh_access_policy is defined and ssh_access_policy.permit_root_login is defined) else _ssh_default_access_policy.permit_root_login)),
+            'password_authentication': (ssh_password_authentication if (ssh_password_authentication is defined) else (ssh_access_policy.password_authentication if (ssh_access_policy is defined and ssh_access_policy.password_authentication is defined) else _ssh_default_access_policy.password_authentication))
+          })
+      }}
+
+- name: Pre-flight assert SSH access policy bounds
+  ansible.builtin.assert:
+    that:
+      - (_ssh_effective_policy.port | int) >= 1 and (_ssh_effective_policy.port | int) <= 65535
+      - (_ssh_effective_policy.max_auth_tries | int) >= 1
+      - (_ssh_effective_policy.client_alive_interval | int) >= 0
+    fail_msg: >-
+      SSH pre-flight failed: invalid port or alive interval bounds.
+
 - name: Deploy legal security warning banners to /etc/issue and /etc/issue.net
   ansible.builtin.copy:
-    content: "{{ ssh_banner_text }}"
+    content: "{{ _ssh_effective_policy.banner_text | default(_ssh_default_banner_text) }}"
     dest: "{{ item }}"
     owner: root
     group: root
@@ -17,7 +39,7 @@
   loop:
     - /etc/issue
     - /etc/issue.net
-  when: ssh_banner_enabled | default(true) | bool
+  when: _ssh_effective_policy.banner | default(true) | bool
 
 - name: Check if existing hardened SSH configuration exists
   ansible.builtin.stat:
@@ -65,13 +87,13 @@
 
     - name: Restart ssh service to apply configuration
       ansible.builtin.service:
-        name: "{{ ssh_service_name }}"
+        name: "{{ _ssh_service_name }}"
         state: restarted
 
     - name: Transactional Probe - Ensure SSH socket is listening
       ansible.builtin.wait_for:
         host: "{{ ansible_host | default(inventory_hostname) }}"
-        port: "{{ ssh_port }}"
+        port: "{{ _ssh_effective_policy.port }}"
         search_regex: OpenSSH
         delay: 1
         timeout: 15
@@ -85,7 +107,7 @@
               -o StrictHostKeyChecking=no
               -o ConnectTimeout=10
               -i {{ ansible_private_key_file }}
-              -p {{ ssh_port }}
+              -p {{ _ssh_effective_policy.port }}
               {{ ansible_user }}@{{ ansible_host | default(inventory_hostname) }}
               'echo KEY_AUTH_SUCCESS'
       delegate_to: localhost
@@ -101,7 +123,7 @@
               -o StrictHostKeyChecking=no
               -o PreferredAuthentications=password
               -o ConnectTimeout=10
-              -p {{ ssh_port }}
+              -p {{ _ssh_effective_policy.port }}
               {{ ansible_user }}@{{ ansible_host | default(inventory_hostname) }}
               'echo PASSWORD_UNEXPECTEDLY_ALLOWED'
       delegate_to: localhost
@@ -109,7 +131,7 @@
       changed_when: false
       register: ssh_pwd_probe
       failed_when: ssh_pwd_probe.rc == 0
-      when: ssh_password_authentication == 'no'
+      when: not (_ssh_effective_policy.password_authentication | bool)
 
     - name: Purge temporary backup file upon successful transaction
       ansible.builtin.file:
@@ -127,7 +149,7 @@
 
     - name: Rollback - Reload ssh daemon with restored configuration
       ansible.builtin.service:
-        name: "{{ ssh_service_name }}"
+        name: "{{ _ssh_service_name }}"
         state: restarted
 
     - name: Rollback - Abort execution with diagnostic failure

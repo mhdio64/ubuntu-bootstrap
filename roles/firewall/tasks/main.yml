@@ -4,17 +4,21 @@
 # -------------------------------------------------------------------------
 # Anti-Lockout Pre-flight Check
 # -------------------------------------------------------------------------
+- name: Resolve target SSH port for perimeter validation
+  ansible.builtin.set_fact:
+    _firewall_target_ssh_port: "{{ (ssh_port if (ssh_port is defined) else (ssh_access_policy.port if (ssh_access_policy is defined and ssh_access_policy.port is defined) else 22)) | int }}"
+
 - name: "Anti-Lockout Pre-flight: Assert SSH port is allowed in perimeter ingress rules"
   ansible.builtin.assert:
     that:
       - >-
-        (perimeter_ingress_rules | default([]) | selectattr('port', 'defined') | selectattr('port', 'equalto', ssh_port | default(22) | int) | selectattr('proto', 'defined') | selectattr('proto', 'in', ['tcp', 'any']) | list | length > 0) or
-        (perimeter_ingress_rules | default([]) | selectattr('port', 'defined') | selectattr('port', 'equalto', ssh_port | default(22) | string) | selectattr('proto', 'defined') | selectattr('proto', 'in', ['tcp', 'any']) | list | length > 0) or
-        ((ssh_port | default(22) | int) in (perimeter_ingress_rules | default([]) | rejectattr('proto', 'defined') | map(attribute='port') | map('int') | list))
+        (perimeter_ingress_rules | default([]) | selectattr('port', 'defined') | selectattr('port', 'equalto', _firewall_target_ssh_port) | selectattr('proto', 'defined') | selectattr('proto', 'in', ['tcp', 'any']) | list | length > 0) or
+        (perimeter_ingress_rules | default([]) | selectattr('port', 'defined') | selectattr('port', 'equalto', _firewall_target_ssh_port | string) | selectattr('proto', 'defined') | selectattr('proto', 'in', ['tcp', 'any']) | list | length > 0) or
+        (_firewall_target_ssh_port in (perimeter_ingress_rules | default([]) | rejectattr('proto', 'defined') | map(attribute='port') | map('int') | list))
     fail_msg: >-
-      Anti-Lockout pre-flight failed: SSH port {{ ssh_port | default(22) }} with tcp/any protocol is not present
+      Anti-Lockout pre-flight failed: SSH port {{ _firewall_target_ssh_port }} with tcp/any protocol is not present
       in perimeter_ingress_rules. Permitting firewall activation would lock out automation.
-    success_msg: "Anti-Lockout pre-flight verified: SSH port {{ ssh_port | default(22) }} is allowed."
+    success_msg: "Anti-Lockout pre-flight verified: SSH port {{ _firewall_target_ssh_port }} is allowed."
 
 # -------------------------------------------------------------------------
 # nftables & Fail2ban Package Installation
@@ -117,7 +121,7 @@
 - name: "Anti-Lockout Post-flight: Verify SSH port responsiveness"
   ansible.builtin.wait_for:
     host: "{{ ansible_host | default(inventory_hostname) }}"
-    port: "{{ ansible_port | default(ssh_port | default(22)) | int }}"
+    port: "{{ ansible_port | default(_firewall_target_ssh_port | default(22)) | int }}"
     timeout: 10
     state: started
   delegate_to: localhost

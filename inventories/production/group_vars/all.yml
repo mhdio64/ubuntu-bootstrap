@@ -21,14 +21,16 @@ timesyncd_ntp_servers:
   - time.cloudflare.com
   - time.google.com
 
-# SSH Hardening
-ssh_port: 22
-ssh_permit_root_login: "no"
-ssh_password_authentication: "no"
+# Declarative SSH Access Posture Contract (ADR-0006)
+ssh_access_policy:
+  port: 22
+  profile: hardened
+  permit_root_login: false
+  password_authentication: false
 
 # Unified Perimeter Defense (nftables & Fail2ban)
 perimeter_ingress_rules:
-  - port: "{{ ssh_port }}"
+  - port: "{{ ssh_access_policy.port | default(22) }}"
     proto: tcp
     comment: "SSH daemon"
     protect: brute_force
