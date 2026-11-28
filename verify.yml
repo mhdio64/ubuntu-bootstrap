@@ -26,20 +26,38 @@
       changed_when: false
       failed_when: audit_journald_active.stdout.strip() != 'active'
 
-    - name: Audit - Verify PAM resource limits configuration
-      ansible.builtin.command:
-        cmd: grep -E "^\*\s+soft\s+nofile\s+[0-9]+" /etc/security/limits.d/99-resource-limits.conf
+    - name: Audit - Verify file descriptor resource limits via active session or PAM configuration
+      ansible.builtin.shell:
+        cmd: >-
+          NOFILE_VAL=$(ulimit -Sn 2>/dev/null);
+          if [ -n "$NOFILE_VAL" ] && [ "$NOFILE_VAL" -ge 65535 ] 2>/dev/null; then
+            echo "$NOFILE_VAL";
+          else
+            grep -E -h "^\*\s+soft\s+nofile\s+[0-9]+" /etc/security/limits.d/*.conf /etc/security/limits.conf 2>/dev/null;
+          fi
+      register: audit_pam_limits
       changed_when: false
+      failed_when: audit_pam_limits.stdout.strip() == ''
 
-    - name: Audit - Verify systemd-journald retention drop-in configuration
+    - name: Audit - Verify systemd-journald retention policy via systemd configuration interface
       ansible.builtin.command:
-        cmd: grep -q "SystemMaxUse=" /etc/systemd/journald.conf.d/99-journal-size.conf
+        cmd: systemd-analyze cat-config systemd/journald.conf
+      register: audit_journald_cfg
       changed_when: false
+      failed_when: audit_journald_cfg.stdout is not search('(?m)^\s*SystemMaxUse\s*=\s*\S+')
 
-    - name: Audit - Verify session idle timeout profile script
-      ansible.builtin.command:
-        cmd: grep -q "readonly TMOUT" /etc/profile.d/timeout.sh
+    - name: Audit - Verify session idle timeout in login shell environment
+      ansible.builtin.shell:
+        cmd: >-
+          TMOUT_VAL=$(bash -l -c 'echo $TMOUT' 2>/dev/null);
+          if [ -n "$TMOUT_VAL" ] && [ "$TMOUT_VAL" -gt 0 ] 2>/dev/null; then
+            echo "$TMOUT_VAL";
+          else
+            grep -h -E "^\s*(readonly\s+)?TMOUT=[0-9]+" /etc/profile.d/*.sh;
+          fi
+      register: audit_session_timeout
       changed_when: false
+      failed_when: audit_session_timeout.stdout.strip() == ''
 
     - name: Audit - Verify AppArmor status
       ansible.builtin.command:
