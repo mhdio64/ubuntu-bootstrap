@@ -18,7 +18,7 @@
 [مرحله ۱: bootstrap.yml] ──► ورود یک‌باره با پسورد/روت ──► ساخت کاربر ansible-admin + کلید SSH + دسترسی sudo
          │
          ▼
-[مرحله ۲: site.yml]      ──► ورود فقط با کلید SSH      ──► هاردنینگ کامل SSH، فایروال UFW، Fail2ban، کرنل و آپدیت خودکار
+[مرحله ۲: site.yml]      ──► ورود فقط با کلید SSH      ──► هاردنینگ کامل SSH، فایروال nftables، Fail2ban، کرنل و آپدیت خودکار
          │
          ▼
 [مرحله ۳: verify.yml]    ──► ممیزی بدون تغییر سیستم    ──► بررسی ۱۹ شاخص امنیتی + تست Lynis (امتیاز بالای ۸۰)
@@ -101,10 +101,10 @@ ansible-playbook -i inventories/test/hosts.ini site.yml
   - ارتقای الگوریتم‌های رمزنگاری به بیس‌لاین مدرن (Ed25519, ChaCha20-Poly1305, AES-GCM).
   - درج بنر هشدار قانونی در `/etc/issue.net`.
   - **سیستم Anti-Lockout و Rollback:** قبل از ریلود سرویس، صحت دسترسی کلید تست می‌شود؛ در صورت هرگونه خطا، تنظیمات خودکار به قبل بازمی‌گردد.
-- **محیط امنیتی شبکه (`roles/firewall`):**
-  - فایروال UFW با سیاست بستن تمام ترافیک ورودی (`Default Deny`).
+- **محیط امنیتی شبکه (`roles/firewall` - ماژول عمیق ADR-0011):**
+  - فایروال بومی nftables با سیاست بستن تمام ترافیک ورودی (`Default Deny`).
   - باز کردن خودکار پورت‌های مجاز (مانند SSH).
-  - سرویس Fail2ban متصل به ژورنال سیستم‌عامل و اکشن مستقیم UFW با زمان مسدودسازی تصاعدی.
+  - سرویس Fail2ban با اکشن پرسرعت `nftables-multiport` متصل به ژورنال سیستم‌عامل و استفاده از Setهای پویا در حافظه کرنل.
 - **یکپارچگی سیستم و دفاع در برابر نفوذ (`roles/security` - ماژول عمیق ADR-0010):**
   - تنظیم بیانی پارامترهای امنیتی کرنل (`sysctl`) علیه حملات سرریز بافر، ASLR، ptrace، BPF JIT و SYN Flood.
   - حل هوشمند تداخل فورواردینگ کانتینر: فعال‌سازی خودکار پکت‌فورواردینگ در حضور داکر و بستن سخت‌گیرانه آن در حالت عادی.
@@ -132,7 +132,7 @@ ansible-playbook -i inventories/test/hosts.ini verify.yml
 1. فعال بودن منطقه زمانی UTC و سرویس زمانی `systemd-timesyncd`.
 2. فعال بودن سیستم امنیتی AppArmor.
 3. فعال بودن سرویس Auditd و بارگذاری کامل قوانین هاردنینگ.
-4. فعال بودن فایروال UFW و اعمال خط‌مشی `deny (incoming)`.
+4. فعال بودن فایروال nftables و اعمال خط‌مشی `policy drop` بر ترافیک ورودی.
 5. فعال بودن محافظت Fail2ban بر روی سرویس SSH.
 6. فعال بودن سرویس آپدیت خودکار امنیتی.
 7. فعال بودن پروتکل ضد SYN-Flood در sysctl.
@@ -235,7 +235,7 @@ system_integrity_policy:
 ```
 
 #### 🔒 حل قطعی مشکل دور زدن فایروال توسط داکر (Container Perimeter Isolation):
-داکر به طور پیش‌فرض پورت‌های پابلیک‌شده (مانند `-p 8080:80`) را به زنجیره `FORWARD` هدایت می‌کند و فایروال را دور می‌زند. این پروژه با تزریق قوانین زنجیره **`DOCKER-USER`** در `/etc/ufw/after.rules` ([ADR-0009](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0009-optional-docker-runtime-and-ufw-isolation.md)) این رخنه امنیتی را به طور کامل مسدود می‌کند:
+داکر به طور پیش‌فرض پورت‌های پابلیک‌شده (مانند `-p 8080:80`) را به زنجیره `FORWARD` هدایت می‌کند و فایروال را دور می‌زند. این پروژه با پیکربندی دقیق زنجیره **`forward`** در `/etc/nftables.conf` ([ADR-0009](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0009-optional-docker-runtime-and-ufw-isolation.md) و [ADR-0011](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0011-native-nftables-and-fail2ban-perimeter-defense.md)) این رخنه امنیتی را به طور بومی مسدود می‌کند:
 - تمام پورت‌های کانتینرها از دسترسی مستقیم ترافیک ناخواسته اینترنت مسدود هستند.
 - کانتینرها دسترسی کامل خروجی به اینترنت و ارتباط داخلی با یکدیگر را حفظ می‌کنند.
 - سرویس‌های درون هاست (مثل Nginx Reverse Proxy روی سرور) به پورت‌های کانتینرها دسترسی کامل دارند.
@@ -254,13 +254,13 @@ system_integrity_policy:
 │   ├── test/                            # موجودی و متغیرهای سرورهای تست
 │   └── production/                      # موجودی و متغیرهای سرورهای پروداکشن
 ├── files/ssh_keys/                      # محل قرارگیری کلیدهای SSH اختصاصی
-├── docs/adr/                            # اسناد تصمیم‌گیری معماری (ADR 0001 تا 0010)
+├── docs/adr/                            # اسناد تصمیم‌گیری معماری (ADR 0001 تا 0011)
 ├── GLOSSARY.md                          # واژه‌نامه تخصصی دامنه پروژه
 └── roles/
     ├── bootstrap/                       # آماده‌سازی اولیه کاربر و دسترسی sudo
     ├── system/                          # بهداشت پایه، ساعت و تایم‌زون، بسته‌های ضروری
     ├── ssh/                             # هاردنینگ تراکنشی SSH و بنر قانونی
-    ├── firewall/                        # محیط امنیتی شبکه (UFW + Fail2ban + ایزوله‌سازی کانتینرها)
+    ├── firewall/                        # محیط امنیتی شبکه (nftables + Fail2ban + ایزوله‌سازی کانتینرها)
     ├── security/                        # ماژول یکپارچگی سیستم و دفاع هسته (Sysctl + AppArmor + Auditd)
     ├── updates/                         # خط‌مشی نگهداری و پچ‌های خودکار
     ├── docker/                          # ماژول اختیاری Docker CE و Docker Compose
@@ -272,13 +272,14 @@ system_integrity_policy:
 ## 📚 اسناد معماری (ADRs)
 
 تمام تصمیمات فنی این پروژه بر پایه دلایل مستند معماری اتخاذ شده‌اند:
-- [ADR-0001: تفکیک فاز بوت‌استرپ از فاز عملیات مداوم](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0001-two-phase-bootstrap-and-operations-separation.md)
-- [ADR-0002: استفاده از UFW و Fail2ban برای امنیت مرز شبکه](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0002-ufw-and-fail2ban-for-network-perimeter-security.md)
-- [ADR-0003: هاردنینگ عمل‌گرایانه در برابر استانداردهای شکننده CIS](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0003-pragmatic-hardening-over-strict-cis.md)
-- [ADR-0004: ساختار ماژولار رول‌های انسیبل](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0004-modular-role-architecture.md)
-- [ADR-0005: محدودیت دامنه به لایه سیستم‌عامل](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0005-os-baseline-scope-boundary.md)
-- [ADR-0006: هاردنینگ تراکنشی SSH همراه با سیستم رول‌بک خودکار](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0006-transactional-ssh-access-hardening.md)
-- [ADR-0007: معماری ماژول یکپارچه مرز شبکه (Unified Perimeter Defense)](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0007-unified-perimeter-defense-module.md)
-- [ADR-0008: معماری ماژول خط‌مشی نگهداری خودکار (Autonomous Maintenance)](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0008-autonomous-maintenance-policy-module.md)
-- [ADR-0009: ماژول اختیاری اجرای کانتینر و ایزوله‌سازی مرز فایروال](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0009-optional-docker-runtime-and-ufw-isolation.md)
-- [ADR-0010: معماری ماژول یکپارچگی سیستم و دفاع در برابر آسیب‌پذیری‌ها (System Integrity & Exploit Defense)](file:///c:/Users/main/Documents/Projects/ubuntu-bootstrap/docs/adr/0010-system-integrity-and-exploit-defense-module.md)
+- [ADR-0001: تفکیک فاز بوت‌استرپ از فاز عملیات مداوم](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0001-two-phase-bootstrap-and-operations-separation.md)
+- [ADR-0002: استفاده از UFW و Fail2ban برای امنیت مرز شبکه (منسوخ با ADR-0011)](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0002-ufw-and-fail2ban-for-network-perimeter-security.md)
+- [ADR-0003: هاردنینگ عمل‌گرایانه در برابر استانداردهای شکننده CIS](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0003-pragmatic-hardening-over-strict-cis.md)
+- [ADR-0004: ساختار ماژولار رول‌های انسیبل](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0004-modular-role-architecture.md)
+- [ADR-0005: محدودیت دامنه به لایه سیستم‌عامل](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0005-os-baseline-scope-boundary.md)
+- [ADR-0006: هاردنینگ تراکنشی SSH همراه با سیستم رول‌بک خودکار](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0006-transactional-ssh-access-hardening.md)
+- [ADR-0007: معماری ماژول یکپارچه مرز شبکه (منسوخ با ADR-0011)](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0007-unified-perimeter-defense-module.md)
+- [ADR-0008: معماری ماژول خط‌مشی نگهداری خودکار (Autonomous Maintenance)](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0008-autonomous-maintenance-policy-module.md)
+- [ADR-0009: ماژول اختیاری اجرای کانتینر و ایزوله‌سازی مرز فایروال](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0009-optional-docker-runtime-and-ufw-isolation.md)
+- [ADR-0010: معماری ماژول یکپارچگی سیستم و دفاع در برابر آسیب‌پذیری‌ها (System Integrity & Exploit Defense)](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0010-system-integrity-and-exploit-defense-module.md)
+- [ADR-0011: معماری دفاع مرزی بومی با nftables و Fail2ban](file:///mnt/ssd-sda/Projects/ubuntu-bootstrap/docs/adr/0011-native-nftables-and-fail2ban-perimeter-defense.md)

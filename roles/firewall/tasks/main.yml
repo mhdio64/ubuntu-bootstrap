@@ -1,74 +1,98 @@
 ---
-- name: Install UFW and Fail2ban packages
+# Unified Perimeter Defense (roles/firewall) - Native nftables & Fail2ban
+
+# -------------------------------------------------------------------------
+# Anti-Lockout Pre-flight Check
+# -------------------------------------------------------------------------
+- name: "Anti-Lockout Pre-flight: Assert SSH port is allowed in perimeter ingress rules"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (perimeter_ingress_rules | default([]) | selectattr('port', 'defined') | selectattr('port', 'equalto', ssh_port | default(22) | int) | selectattr('proto', 'defined') | selectattr('proto', 'in', ['tcp', 'any']) | list | length > 0) or
+        (perimeter_ingress_rules | default([]) | selectattr('port', 'defined') | selectattr('port', 'equalto', ssh_port | default(22) | string) | selectattr('proto', 'defined') | selectattr('proto', 'in', ['tcp', 'any']) | list | length > 0) or
+        ((ssh_port | default(22) | int) in (perimeter_ingress_rules | default([]) | rejectattr('proto', 'defined') | map(attribute='port') | map('int') | list))
+    fail_msg: >-
+      Anti-Lockout pre-flight failed: SSH port {{ ssh_port | default(22) }} with tcp/any protocol is not present
+      in perimeter_ingress_rules. Permitting firewall activation would lock out automation.
+    success_msg: "Anti-Lockout pre-flight verified: SSH port {{ ssh_port | default(22) }} is allowed."
+
+# -------------------------------------------------------------------------
+# nftables & Fail2ban Package Installation
+# -------------------------------------------------------------------------
+- name: Install nftables and Fail2ban packages
   ansible.builtin.apt:
     name:
-      - ufw
+      - nftables
       - fail2ban
     state: present
     update_cache: true
     cache_valid_time: 3600
 
-- name: "Anti-Lockout Pre-flight: Assert SSH port is allowed in perimeter ingress rules"
-  ansible.builtin.assert:
-    that:
-      - "(ssh_port | default(22) | int) in (perimeter_ingress_rules | map(attribute='port') | map('int') | list)"
-    fail_msg: >-
-      Anti-Lockout pre-flight failed: SSH port {{ ssh_port | default(22) }} is not present
-      in perimeter_ingress_rules. Permitting firewall activation would lock out automation.
-    success_msg: "Anti-Lockout pre-flight verified: SSH port {{ ssh_port | default(22) }} is allowed."
+# -------------------------------------------------------------------------
+# Declarative nftables Ruleset Deployment
+# -------------------------------------------------------------------------
+- name: Deploy declarative nftables configuration to /etc/nftables.conf
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0755"
+    validate: "/usr/sbin/nft -c -f %s"
+  notify:
+    - Reload nftables
+    - Restart fail2ban
 
-- name: Ensure allowed ingress ports are permitted in UFW BEFORE enabling
-  community.general.ufw:
-    rule: allow
-    port: "{{ item.port | string }}"
-    proto: "{{ item.proto | default('tcp') }}"
-    comment: "{{ item.comment | default('Allowed by Ansible') }}"
-  loop: "{{ perimeter_ingress_rules }}"
+# -------------------------------------------------------------------------
+# UFW Teardown & Decommissioning
+# -------------------------------------------------------------------------
+- name: Check if UFW binary is present
+  ansible.builtin.command:
+    cmd: which ufw
+  register: _firewall_ufw_check
+  changed_when: false
+  failed_when: false
 
-- name: Configure UFW default incoming policy
-  community.general.ufw:
-    direction: incoming
-    default: "{{ perimeter_default_input_policy }}"
+- name: Teardown legacy UFW if present
+  when: _firewall_ufw_check.rc == 0
+  block:
+    - name: Disable UFW firewall rules
+      ansible.builtin.command:
+        cmd: ufw --force disable
+      changed_when: false
+      failed_when: false
 
-- name: Configure UFW default outgoing policy
-  community.general.ufw:
-    direction: outgoing
-    default: "{{ perimeter_default_output_policy }}"
+    - name: Stop and disable UFW service
+      ansible.builtin.systemd:
+        name: ufw
+        state: stopped
+        enabled: false
+      failed_when: false
 
-- name: Configure UFW logging level
-  community.general.ufw:
-    logging: "{{ perimeter_logging }}"
+    - name: Flush legacy packet filter ruleset
+      ansible.builtin.command:
+        cmd: nft flush ruleset
+      changed_when: false
+      failed_when: false
 
-- name: Ensure UFW firewall is enabled and active
-  community.general.ufw:
-    state: "{{ perimeter_state }}"
+    - name: Ensure UFW package is absent
+      ansible.builtin.apt:
+        name: ufw
+        state: absent
+        purge: true
 
-- name: Configure Container Perimeter Isolation in UFW after.rules
-  ansible.builtin.blockinfile:
-    path: /etc/ufw/after.rules
-    insertbefore: "^COMMIT"
-    marker: "# {mark} ANSIBLE MANAGED DOCKER-USER ISOLATION"
-    state: "{{ 'present' if (perimeter_docker_isolation | default(true) | bool) else 'absent' }}"
-    block: |
-      # Don't delete these required lines, otherwise there will be errors
-      :DOCKER-USER - [0:0]
-      :ufw-user-forward - [0:0]
+# -------------------------------------------------------------------------
+# Service Management
+# -------------------------------------------------------------------------
+- name: Ensure nftables service is enabled and started
+  ansible.builtin.service:
+    name: nftables
+    state: "{{ perimeter_state | default('started') }}"
+    enabled: "{{ perimeter_enabled | default(true) | bool }}"
 
-      -A DOCKER-USER -j ufw-user-forward
-      -A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
-      -A DOCKER-USER -j RETURN -s 10.0.0.0/8
-      -A DOCKER-USER -j RETURN -s 172.16.0.0/12
-      -A DOCKER-USER -j RETURN -s 192.168.0.0/16
-      -A DOCKER-USER -p udp -m udp --sport 53 --dport 1024:65535 -j RETURN
-      -A DOCKER-USER -j DROP -p tcp -m tcp --tcp-flags FIN,SYN,RST,ACK SYN -d 10.0.0.0/8
-      -A DOCKER-USER -j DROP -p tcp -m tcp --tcp-flags FIN,SYN,RST,ACK SYN -d 172.16.0.0/12
-      -A DOCKER-USER -j DROP -p tcp -m tcp --tcp-flags FIN,SYN,RST,ACK SYN -d 192.168.0.0/16
-      -A DOCKER-USER -j DROP -p udp -m udp --dport 0:32767 -d 10.0.0.0/8
-      -A DOCKER-USER -j DROP -p udp -m udp --dport 0:32767 -d 172.16.0.0/12
-      -A DOCKER-USER -j DROP -p udp -m udp --dport 0:32767 -d 192.168.0.0/16
-      -A DOCKER-USER -j RETURN
-  notify: Reload ufw
-
+# -------------------------------------------------------------------------
+# Fail2ban Hardened Configuration
+# -------------------------------------------------------------------------
 - name: Deploy hardened Fail2ban configuration
   ansible.builtin.template:
     src: fail2ban_jail.local.j2
@@ -84,9 +108,17 @@
     state: started
     enabled: true
 
+# -------------------------------------------------------------------------
+# Flush Handlers & Anti-Lockout Post-flight Verification
+# -------------------------------------------------------------------------
+- name: Flush handlers to activate firewall and intrusion protection before verification
+  ansible.builtin.meta: flush_handlers
+
 - name: "Anti-Lockout Post-flight: Verify SSH port responsiveness"
   ansible.builtin.wait_for:
+    host: "{{ ansible_host | default(inventory_hostname) }}"
     port: "{{ ssh_port | default(22) | int }}"
-    host: 127.0.0.1
     timeout: 10
     state: started
+  delegate_to: localhost
+  become: false

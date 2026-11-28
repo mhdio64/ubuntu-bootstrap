@@ -43,15 +43,30 @@
       changed_when: false
       failed_when: "'enabled 1' not in audit_auditctl_status.stdout"
 
-    - name: Audit - Verify UFW firewall is active and enforcing default deny
+    - name: Audit - Verify nftables service is active
       ansible.builtin.command:
-        cmd: ufw status verbose
+        cmd: systemctl is-active nftables
       become: true
-      register: audit_ufw
+      register: audit_nftables
+      changed_when: false
+      failed_when: audit_nftables.stdout.strip() != 'active'
+
+    - name: Audit - Verify nftables ruleset is loaded and enforcing drop policy
+      ansible.builtin.command:
+        cmd: nft list ruleset
+      become: true
+      register: audit_nftables_ruleset
       changed_when: false
       failed_when: >
-        'Status: active' not in audit_ufw.stdout or
-        'deny (incoming)' not in audit_ufw.stdout
+        'table inet filter' not in audit_nftables_ruleset.stdout or
+        'hook input priority filter; policy drop' not in audit_nftables_ruleset.stdout
+
+    - name: Audit - Verify legacy UFW is not active
+      ansible.builtin.command:
+        cmd: systemctl is-active ufw
+      register: audit_ufw_inactive
+      changed_when: false
+      failed_when: audit_ufw_inactive.stdout.strip() == 'active'
 
     - name: Audit - Verify Fail2ban is active and monitoring sshd jail
       ansible.builtin.command:
@@ -189,13 +204,15 @@
           changed_when: false
           failed_when: audit_docker_compose.rc != 0
 
-        - name: Audit - Verify Container Perimeter Isolation in UFW after.rules
+        - name: Audit - Verify Container Perimeter Isolation in nftables forward chain
           ansible.builtin.command:
-            cmd: grep -q "DOCKER-USER" /etc/ufw/after.rules
+            cmd: nft list chain inet filter forward
           become: true
           register: audit_docker_user_rules
           changed_when: false
-          failed_when: audit_docker_user_rules.rc != 0
+          failed_when: >
+            'iifname "docker*"' not in audit_docker_user_rules.stdout or
+            'policy drop' not in audit_docker_user_rules.stdout
 
     - name: Audit - Summary Report
       ansible.builtin.debug:

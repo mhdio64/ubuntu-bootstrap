@@ -19,3 +19,4 @@ __pycache__/
 # Local scratch and temp
 .DS_Store
 Thumbs.db
+.superpowers/

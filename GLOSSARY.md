@@ -45,8 +45,8 @@ The explicit architectural restriction confining this repository strictly to OS-
 _Avoid_: Project scope, boundary cut
 
 **Unified Perimeter Defense**:
-A deep module architecture combining host-level packet filtering (UFW) and dynamic intrusion deterrence (Fail2ban) behind a single intent-driven ingress interface, with internal daemon coupling encapsulation and built-in anti-lockout validation.
-_Avoid_: Dual firewall setup, UFW and Fail2ban role, port opener
+A deep module architecture combining host-level packet filtering (nftables) and dynamic intrusion deterrence (Fail2ban) behind a single intent-driven ingress interface, with internal daemon coupling encapsulation and built-in anti-lockout validation.
+_Avoid_: Dual firewall setup, nftables and Fail2ban role, port opener, UFW
 
 **Autonomous Maintenance Policy**:
 A deep module architecture combining unattended security patch deployment, multi-interval APT periodic scheduling, obsolete kernel package pruning, and automated dry-run package engine validation behind a single declarative maintenance contract.
@@ -57,8 +57,8 @@ An opt-in infrastructure extension module (`roles/docker`) that provisions the o
 _Avoid_: Docker installer, container setup, default docker
 
 **Container Perimeter Isolation**:
-A firewall interception mechanism injected into `/etc/ufw/after.rules` that binds UFW filtering logic to the Linux packet filtering `DOCKER-USER` chain, preventing container port publications (`-p / --publish`) from bypassing host ingress policies and enforcing unified boundary protection.
-_Avoid_: Docker firewall fix, iptables script, docker bypass patch
+A firewall interception mechanism defined within the native packet filtering ruleset (`/etc/nftables.conf`) that regulates container packet forwarding, preventing container port publications (`-p / --publish`) from bypassing host ingress policies and enforcing unified boundary protection.
+_Avoid_: Docker firewall fix, iptables script, docker bypass patch, ufw after.rules hack
 
 **System Integrity Policy**:
 A deep module architecture combining kernel memory exploit mitigations, filesystem/network protocol driver blacklisting, Mandatory Access Control (AppArmor), and audit logging (Auditd) behind a single intent-driven integrity contract, with dynamic seam resolution for container packet forwarding and post-deployment anti-regressive assertions.
