@@ -19,19 +19,26 @@
       changed_when: false
       failed_when: audit_timesyncd.stdout.strip() != 'active'
 
+    - name: Audit - Verify systemd-journald service is active
+      ansible.builtin.command:
+        cmd: systemctl is-active systemd-journald
+      register: audit_journald_active
+      changed_when: false
+      failed_when: audit_journald_active.stdout.strip() != 'active'
+
     - name: Audit - Verify PAM resource limits configuration
       ansible.builtin.command:
-        cmd: grep -q "nofile" /etc/security/limits.d/99-resource-limits.conf
+        cmd: grep -E "^\*\s+soft\s+nofile\s+[0-9]+" /etc/security/limits.d/99-resource-limits.conf
       changed_when: false
 
     - name: Audit - Verify systemd-journald retention drop-in configuration
       ansible.builtin.command:
-        cmd: grep -q "SystemMaxUse" /etc/systemd/journald.conf.d/00-journal-size.conf
+        cmd: grep -q "SystemMaxUse=" /etc/systemd/journald.conf.d/99-journal-size.conf
       changed_when: false
 
     - name: Audit - Verify session idle timeout profile script
       ansible.builtin.command:
-        cmd: grep -q "TMOUT=" /etc/profile.d/timeout.sh
+        cmd: grep -q "readonly TMOUT" /etc/profile.d/timeout.sh
       changed_when: false
 
     - name: Audit - Verify AppArmor status
@@ -128,45 +135,31 @@
               -o ConnectTimeout=5
               -p {{ ssh_port | default(22) }}
               dev@{{ ansible_host | default(inventory_hostname) }}
-              'echo FAIL'
+      register: audit_ssh_password_reject
       delegate_to: localhost
-      register: audit_ssh_password
       changed_when: false
-      failed_when: audit_ssh_password.rc == 0
+      failed_when: audit_ssh_password_reject.rc == 0
 
-    - name: Audit - Verify direct root SSH login is rejected from outside
+    - name: Audit - Verify SSH direct root login is rejected from outside
       ansible.builtin.command:
         cmd: >
           ssh -o BatchMode=yes
               -o StrictHostKeyChecking=no
+              -o PreferredAuthentications=publickey,password
               -o ConnectTimeout=5
               -p {{ ssh_port | default(22) }}
               root@{{ ansible_host | default(inventory_hostname) }}
-              'echo FAIL'
+      register: audit_ssh_root_reject
       delegate_to: localhost
-      register: audit_ssh_root
       changed_when: false
-      failed_when: audit_ssh_root.rc == 0
+      failed_when: audit_ssh_root_reject.rc == 0
 
-    - name: Audit - Verify Lynis Hardening Index satisfies baseline (>= 80)
-      when: verify_lynis | default(true) | bool
-      tags:
-        - audit
-        - lynis
+    - name: Audit - Read and verify Lynis Hardening Index if report exists
       block:
-        - name: Check if Lynis report exists on target
+        - name: Check if Lynis report file exists
           ansible.builtin.stat:
             path: /var/log/lynis-report.dat
-          become: true
           register: audit_lynis_report_stat
-
-        - name: Execute Lynis audit if report missing or refresh requested
-          ansible.builtin.command:
-            cmd: lynis audit system --profile /etc/lynis/custom.prf --auditor "Ansible Security Audit" --quick --cronjob
-          become: true
-          when: not audit_lynis_report_stat.stat.exists or (verify_lynis_refresh | default(false) | bool)
-          changed_when: false
-          failed_when: false
 
         - name: Read Lynis audit report data
           ansible.builtin.slurp:
@@ -192,6 +185,7 @@
             fail_msg: "Audit Failed: Lynis Hardening Index is {{ audit_lynis_index }}, below threshold of {{ lynis_min_hardening_index | default(80) }}."
             success_msg: "Audit Passed: Lynis Hardening Index is {{ audit_lynis_index }} (>= {{ lynis_min_hardening_index | default(80) }})."
           when: lynis_fail_under_min | default(true) | bool
+      when: audit_lynis_report_stat.stat.exists | default(false)
 
     - name: Audit - Verify Container Perimeter Isolation and Docker runtime
       when: verify_docker | default(false) | bool

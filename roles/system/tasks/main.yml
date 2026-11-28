@@ -52,6 +52,18 @@
     - { key: "SHA_CRYPT_MIN_ROUNDS", value: "{{ system_sha_crypt_min_rounds }}" }
     - { key: "SHA_CRYPT_MAX_ROUNDS", value: "{{ system_sha_crypt_max_rounds }}" }
 
+- name: Pre-flight assert resource limits and timeout parameters
+  ansible.builtin.assert:
+    that:
+      - (system_limit_nofile_soft | int) <= (system_limit_nofile_hard | int)
+      - (system_limit_nproc_soft | int) <= (system_limit_nproc_hard | int)
+      - (system_session_timeout | int) >= 0
+    fail_msg: >-
+      System pre-flight failed: resource limits must satisfy soft <= hard
+      (nofile: {{ system_limit_nofile_soft }} <= {{ system_limit_nofile_hard }},
+       nproc: {{ system_limit_nproc_soft }} <= {{ system_limit_nproc_hard }})
+      and timeout must be >= 0.
+
 - name: Ensure /etc/security/limits.d directory exists
   ansible.builtin.file:
     path: /etc/security/limits.d
@@ -76,14 +88,36 @@
     group: root
     mode: "0755"
 
+- name: Ensure persistent journal log directory exists
+  ansible.builtin.file:
+    path: /var/log/journal
+    state: directory
+    owner: root
+    group: systemd-journal
+    mode: "2755"
+  when: (system_journald_storage | default('persistent')) == 'persistent'
+
+- name: Remove legacy 00-journal-size.conf if present
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d/00-journal-size.conf
+    state: absent
+
 - name: Deploy systemd-journald retention drop-in configuration
   ansible.builtin.template:
-    src: 00-journal-size.conf.j2
-    dest: /etc/systemd/journald.conf.d/00-journal-size.conf
+    src: 99-journal-size.conf.j2
+    dest: /etc/systemd/journald.conf.d/99-journal-size.conf
     owner: root
     group: root
     mode: "0644"
   notify: Restart systemd-journald
+
+- name: Ensure /etc/profile.d directory exists
+  ansible.builtin.file:
+    path: /etc/profile.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
 
 - name: Deploy idle session timeout configuration to /etc/profile.d/timeout.sh
   ansible.builtin.template:
@@ -92,3 +126,6 @@
     owner: root
     group: root
     mode: "0644"
+
+- name: Flush handlers to apply system daemon configurations immediately
+  ansible.builtin.meta: flush_handlers

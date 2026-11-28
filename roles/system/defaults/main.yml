@@ -34,7 +34,8 @@ system_limit_nofile_hard: 65535
 system_limit_nproc_soft: 32768
 system_limit_nproc_hard: 32768
 
-# Systemd Journald Retention Policy (/etc/systemd/journald.conf.d/00-journal-size.conf)
+# Journald Retention Policy (/etc/systemd/journald.conf.d/99-journal-size.conf)
+system_journald_storage: "persistent"
 system_journald_max_use: "1G"
 system_journald_max_file_size: "100M"
 system_journald_max_retention: "1month"
