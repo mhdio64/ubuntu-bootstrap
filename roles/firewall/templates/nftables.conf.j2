@@ -1,0 +1,69 @@
+#!/usr/sbin/nft -f
+# Managed by Ansible (ubuntu-bootstrap - Unified Perimeter Defense)
+
+flush ruleset
+
+table inet filter {
+    chain input {
+        type filter hook input priority filter; policy {{ perimeter_default_input_policy | default('drop') }};
+
+        # Loopback traffic
+        iif "lo" accept
+        iif != "lo" ip daddr 127.0.0.0/8 drop
+        iif != "lo" ip6 daddr ::1 drop
+
+        # Established and related connections
+        ct state established,related accept
+
+        # Drop invalid packets
+        ct state invalid drop
+
+        # ICMP rate limiting (prevent ping flood)
+        ip protocol icmp icmp type echo-request limit rate 5/second burst 10 packets accept
+        ip protocol icmp icmp type echo-request drop
+        ip6 nexthdr icmpv6 icmpv6 type echo-request limit rate 5/second burst 10 packets accept
+        ip6 nexthdr icmpv6 icmpv6 type echo-request drop
+        ip6 nexthdr icmpv6 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert } accept
+
+        # Ingress allowed rules
+{% for rule in perimeter_ingress_rules | default([]) %}
+{% set proto = rule.proto | default('tcp') %}
+{% set port = rule.port | string %}
+{% set comment = rule.comment | default('Ingress rule') %}
+{% if rule.source is defined and rule.source %}
+{% if '.' in (rule.source | string) %}
+        ip saddr {{ rule.source }} {{ proto }} dport {{ port }} accept comment "{{ comment }}"
+{% else %}
+        ip6 saddr {{ rule.source }} {{ proto }} dport {{ port }} accept comment "{{ comment }}"
+{% endif %}
+{% else %}
+        {{ proto }} dport {{ port }} accept comment "{{ comment }}"
+{% endif %}
+{% endfor %}
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy {{ perimeter_default_forward_policy | default('drop') }};
+
+        # Established and related forwarded connections
+        ct state established,related accept
+
+        # Drop invalid forwarded packets
+        ct state invalid drop
+
+{% if perimeter_docker_isolation | default(true) | bool %}
+        # Container Perimeter Isolation (ADR-0009 / ADR-0011)
+        # Allow container egress to public networks and LAN
+        iifname "docker*" accept comment "Allow Docker outbound"
+        iifname "br-*" accept comment "Allow Docker Compose bridges outbound"
+
+        # Allow inter-container communication on bridge interfaces
+        iifname "docker*" oifname "docker*" accept comment "Allow Docker internal"
+        iifname "br-*" oifname "br-*" accept comment "Allow Docker Compose internal"
+{% endif %}
+    }
+
+    chain output {
+        type filter hook output priority filter; policy {{ perimeter_default_output_policy | default('accept') }};
+    }
+}
