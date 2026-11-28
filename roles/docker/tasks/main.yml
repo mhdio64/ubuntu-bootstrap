@@ -21,6 +21,32 @@
     group: root
     mode: "0755"
 
+- name: Ensure /etc/sysctl.d directory exists
+  ansible.builtin.file:
+    path: /etc/sysctl.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy kernel packet forwarding configuration for container runtime
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/999-docker-routing.conf
+    content: |
+      # Managed by Ansible (ubuntu-bootstrap - Docker Container Runtime Routing)
+      net.ipv4.ip_forward = 1
+      net.ipv4.conf.all.forwarding = 1
+      net.ipv4.conf.default.forwarding = 1
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload sysctl for docker
+
+- name: Apply kernel packet forwarding immediately for container runtime
+  ansible.builtin.command:
+    cmd: sysctl -w net.ipv4.ip_forward=1
+  changed_when: false
+
 - name: Install APT repository prerequisites
   ansible.builtin.apt:
     name:
@@ -97,3 +123,10 @@
     cmd: docker compose version
   register: docker_compose_check
   changed_when: false
+
+- name: "Post-flight: Verify kernel packet forwarding active for Docker"
+  ansible.builtin.command:
+    cmd: sysctl -n net.ipv4.ip_forward
+  register: docker_ip_forward_check
+  changed_when: false
+  failed_when: docker_ip_forward_check.stdout.strip() != '1'

@@ -117,7 +117,7 @@
 - name: "Anti-Lockout Post-flight: Verify SSH port responsiveness"
   ansible.builtin.wait_for:
     host: "{{ ansible_host | default(inventory_hostname) }}"
-    port: "{{ ssh_port | default(22) | int }}"
+    port: "{{ ansible_port | default(ssh_port | default(22)) | int }}"
     timeout: 10
     state: started
   delegate_to: localhost

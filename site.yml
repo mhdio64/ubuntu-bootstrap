@@ -5,8 +5,8 @@
   become: true
   roles:
     - role: system
-    - role: ssh
     - role: firewall
+    - role: ssh
     - role: security
     - role: updates
     - role: docker

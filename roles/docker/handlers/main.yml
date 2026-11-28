@@ -10,3 +10,8 @@
   ansible.builtin.service:
     name: containerd
     state: restarted
+
+- name: Reload sysctl for docker
+  ansible.builtin.command:
+    cmd: sysctl --system
+  changed_when: false

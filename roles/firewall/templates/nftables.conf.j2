@@ -27,6 +27,11 @@ table inet filter {
         ip6 nexthdr icmpv6 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert } accept
 
         # Ingress allowed rules
+{% set active_port = ansible_port | default(22) | int %}
+{% set target_port = ssh_port | default(22) | int %}
+{% if active_port != target_port %}
+        tcp dport {{ active_port }} accept comment "Active Ansible connection port (migration transition)"
+{% endif %}
 {% for rule in perimeter_ingress_rules | default([]) %}
 {% set proto = rule.proto | default('tcp') | lower %}
 {% set port = (rule.port | string) | replace(':', '-') %}
@@ -56,9 +61,11 @@ table inet filter {
         # Drop invalid forwarded packets
         ct state invalid drop
 
+{% if docker_enabled | default(false) | bool %}
         # Container outbound egress (allow container traffic to WAN/LAN)
         iifname "docker*" accept comment "Allow Docker outbound"
         iifname "br-*" accept comment "Allow Docker Compose bridges outbound"
+{% endif %}
     }
 
     chain output {
