@@ -81,28 +81,34 @@ prod-node-01
 
 Execute this playbook **only once** for each new server. This step provisions the dedicated `ansible-admin` automation user and deploys your administrative SSH key. Select the command that matches your server's initial provisioning state:
 
-#### Scenario 1: Initial Access via Password (Root or Provider User)
-If your hosting provider delivered the server with a root or temporary user password:
+#### Scenario 1: Initial Access with `root` User and Password
+If your hosting provider delivered the server with a root password:
 ```bash
-# Initial connection with root credentials:
-ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u root -k -K
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u root -k
+```
+- `-k`: Prompts for the root user's SSH password.
 
-# Initial connection with an existing provider user (e.g. dev or ubuntu):
+#### Scenario 2: Initial Access with Non-Root User (e.g. `ubuntu` or `dev`) and Sudo Password
+If your hosting provider provisioned a non-root user that escalates via `sudo`:
+```bash
 ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u ubuntu -k -K
 ```
-- `-k`: Prompts for the remote user's SSH password.
-- `-K`: Prompts for the sudo privilege escalation password.
+- `-k`: Prompts for the SSH password of the user.
+- `-K`: Prompts for the `sudo` password to allow privilege escalation during user provisioning.
 
-#### Scenario 2: Cloud VPS with Injected SSH Key & No Password (Cloud-Init)
-If you provisioned a cloud VPS (e.g. Hetzner, DigitalOcean, AWS, GCP, etc.) with your personal SSH public key injected and no password:
+#### Scenario 3: Cloud VPS with `root` User and System SSH Key (No Password)
+If you provisioned a cloud VPS (e.g. Hetzner, DigitalOcean, ArvanCloud, etc.) with your personal SSH public key injected into the root account:
 ```bash
-# Initial connection with root user and your system private key:
 ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u root --private-key ~/.ssh/id_ed25519
+```
 
-# Initial connection with provider cloud user (e.g. ubuntu or debian) and your key:
+#### Scenario 4: Cloud VPS with Non-Root User (e.g. `ubuntu`) and System SSH Key (No Password)
+If your cloud VPS defaults to a non-root user (e.g. `ubuntu` on AWS or DigitalOcean) with key-based authentication:
+```bash
 ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u ubuntu --private-key ~/.ssh/id_ed25519
 ```
-*(Ansible logs in using your personal key, provisions `ansible-admin`, and installs the configured automation public key into `~/.ssh/authorized_keys`).*
+
+*(In key-based scenarios, Ansible logs in using your personal key, provisions `ansible-admin`, and installs the configured automation public key into `~/.ssh/authorized_keys`).*
 
 **What this step configures:**
 - Provisions the dedicated, non-root `ansible-admin` user.
@@ -180,6 +186,22 @@ ansible-playbook -i inventories/production/hosts.ini verify.yml
 14. **External test:** Remote password authentication is rejected from outside the server.
 15. **External test:** Direct root login is rejected from outside the server.
 16. **Lynis audit:** System hardening compliance meets the threshold **Hardening Index >= 80**.
+
+---
+
+### 🔑 Manual SSH Access After Hardening
+
+Following `site.yml` execution, password authentication and direct root login are completely disabled. To connect directly via SSH:
+
+* **If using the repository key:**
+  ```bash
+  ssh -i files/ssh_keys/ansible_admin ansible-admin@<SERVER_IP>
+  ```
+* **If using your local system key:**
+  ```bash
+  ssh -i ~/.ssh/id_ed25519 ansible-admin@<SERVER_IP>
+  ```
+*(Once connected, execute `sudo -i` without a password to escalate to root).*
 
 ---
 
