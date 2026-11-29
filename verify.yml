@@ -10,7 +10,7 @@
         cmd: timedatectl show -p Timezone --value
       register: audit_timezone
       changed_when: false
-      failed_when: audit_timezone.stdout.strip() != 'UTC'
+      failed_when: audit_timezone.stdout.strip() not in ['UTC', 'Etc/UTC']
 
     - name: Audit - Verify systemd-timesyncd service is active
       ansible.builtin.command:

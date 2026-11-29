@@ -41,13 +41,23 @@ Run these commands on your management workstation (Linux, macOS, or Windows WSL)
    ```
    *(Note: The `sshpass` package is required only for initial password-based authentication during Phase 1).*
 
-2. **Generate or verify the dedicated admin SSH key:**
-   This project uses an Ed25519 key located at `files/ssh_keys/ansible_admin`. If you do not already have one, generate it with:
-   ```bash
-   mkdir -p files/ssh_keys
-   ssh-keygen -t ed25519 -f files/ssh_keys/ansible_admin -C "ansible-admin@bootstrap" -N ""
-   ```
-   *(The public key `files/ssh_keys/ansible_admin.pub` is deployed to managed targets, while the private key remains secure on your control node).*
+2. **Configure SSH Key Strategy (Choose one of two methods):**
+   * **Method 1 (Dedicated Project Key):** Generate a distinct keypair inside `files/ssh_keys/`:
+     ```bash
+     mkdir -p files/ssh_keys
+     ssh-keygen -t ed25519 -f files/ssh_keys/ansible_admin -C "ansible-admin@bootstrap" -N ""
+     chmod 600 files/ssh_keys/ansible_admin
+     ```
+     *(The public key `files/ssh_keys/ansible_admin.pub` is deployed to managed targets, while the private key remains secure on your control node).*
+   * **Method 2 (Use Your Existing System Key - Simpler & Recommended for Individual Use):** If you prefer connecting with your existing local SSH key (`~/.ssh/id_ed25519`):
+     - In `inventories/production/group_vars/all.yml`, point the automation public key to your personal key:
+       ```yaml
+       automation_user_ssh_public_key_file: ~/.ssh/id_ed25519.pub
+       ```
+     - In `ansible.cfg`, specify your private key:
+       ```ini
+       private_key_file = ~/.ssh/id_ed25519
+       ```
 
 ---
 
@@ -55,32 +65,44 @@ Run these commands on your management workstation (Linux, macOS, or Windows WSL)
 
 ### Step 0: Configure Target Host Inventory
 
-Edit the inventory file for your target environment (`inventories/test/hosts.ini` or `inventories/production/hosts.ini`) with your server IP address:
+Edit the production inventory file (`inventories/production/hosts.ini`) with your server IP address:
 
 ```ini
 [all]
-my-server ansible_host=5.39.221.226 ansible_port=22
+prod-node-01 ansible_host=203.0.113.10 ansible_port=22
 
 [ubuntu_servers]
-my-server
+prod-node-01
 ```
 
 ---
 
 ### Step 1: Initial Server Bootstrapping (`bootstrap.yml`)
 
-Execute this playbook **only once** for each new server. Connect using initial provider credentials (e.g., `root`, `ubuntu`, or `dev`) to bootstrap the dedicated automation user:
+Execute this playbook **only once** for each new server. This step provisions the dedicated `ansible-admin` automation user and deploys your administrative SSH key. Select the command that matches your server's initial provisioning state:
 
+#### Scenario 1: Initial Access via Password (Root or Provider User)
+If your hosting provider delivered the server with a root or temporary user password:
 ```bash
 # Initial connection with root credentials:
-ansible-playbook -i inventories/test/hosts.ini bootstrap.yml -u root -k -K
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u root -k -K
 
 # Initial connection with an existing provider user (e.g. dev or ubuntu):
-ansible-playbook -i inventories/test/hosts.ini bootstrap.yml -u dev -k -K
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u ubuntu -k -K
 ```
-
 - `-k`: Prompts for the remote user's SSH password.
 - `-K`: Prompts for the sudo privilege escalation password.
+
+#### Scenario 2: Cloud VPS with Injected SSH Key & No Password (Cloud-Init)
+If you provisioned a cloud VPS (e.g. Hetzner, DigitalOcean, AWS, GCP, etc.) with your personal SSH public key injected and no password:
+```bash
+# Initial connection with root user and your system private key:
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u root --private-key ~/.ssh/id_ed25519
+
+# Initial connection with provider cloud user (e.g. ubuntu or debian) and your key:
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u ubuntu --private-key ~/.ssh/id_ed25519
+```
+*(Ansible logs in using your personal key, provisions `ansible-admin`, and installs the configured automation public key into `~/.ssh/authorized_keys`).*
 
 **What this step configures:**
 - Provisions the dedicated, non-root `ansible-admin` user.
@@ -94,10 +116,11 @@ ansible-playbook -i inventories/test/hosts.ini bootstrap.yml -u dev -k -K
 From this point forward, **no passwords are used**. Ansible connects directly using the `ansible-admin` SSH key:
 
 ```bash
-ansible-playbook -i inventories/test/hosts.ini site.yml
+ansible-playbook -i inventories/production/hosts.ini site.yml
 ```
 
 **What this step configures:**
+- **System Upgrade & Graceful Reboot (`roles/system`):** Automatically executes `apt update` and distribution upgrades (`apt upgrade -y`), monitors `/var/run/reboot-required`, and triggers a graceful reboot if a new kernel was installed, cleanly reconnecting once the server is back online.
 - **System Hygiene & Host Environment (`roles/system`):** Configures UTC timezone, time synchronization via `systemd-timesyncd`, essential diagnostic packages, and log retention enforcement in `journald.conf.d`.
 - **Unified Perimeter Defense (`roles/firewall` - [ADR-0011](docs/adr/0011-native-nftables-and-fail2ban-perimeter-defense.md)):**
   - Native `nftables` packet filtering with a `Default Deny` inbound policy.
@@ -137,7 +160,7 @@ ansible-playbook -i inventories/test/hosts.ini site.yml
 To verify that all security baselines and firewall configurations are active without modifying any system state, execute the non-mutating audit playbook:
 
 ```bash
-ansible-playbook -i inventories/test/hosts.ini verify.yml
+ansible-playbook -i inventories/production/hosts.ini verify.yml
 ```
 
 **Verification assertions (20 automated checks):**
@@ -165,7 +188,7 @@ ansible-playbook -i inventories/test/hosts.ini verify.yml
 The Lynis audit tool is integrated as a **Compliance Audit Adapter** within `verify.yml`, keeping operational roles in `roles/` strictly focused on state convergence. To run a dedicated deep security scan with Lynis:
 
 ```bash
-ansible-playbook -i inventories/test/hosts.ini verify.yml --tags lynis
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags lynis
 ```
 
 Terminal output displays the audit score and compliance status:
@@ -221,7 +244,7 @@ To install Docker CE and tooling:
 
 **Command-line override:**
 ```bash
-ansible-playbook -i inventories/test/hosts.ini site.yml -e docker_enabled=true
+ansible-playbook -i inventories/production/hosts.ini site.yml -e docker_enabled=true
 ```
 
 **Persistent configuration (in `inventories/<env>/group_vars/all.yml`):**

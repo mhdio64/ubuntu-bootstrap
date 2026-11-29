@@ -18,6 +18,39 @@
         state: link
         force: true
 
+- name: Perform baseline system package update and upgrade
+  when: system_upgrade_packages | default(true) | bool
+  block:
+    - name: Update apt cache and upgrade system packages
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+        upgrade: "{{ system_upgrade_type | default('dist') }}"
+
+    - name: Check if system reboot is required after upgrades
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: _system_reboot_required
+
+    - name: Gracefully reboot server if required by package updates
+      ansible.builtin.reboot:
+        msg: "Reboot initiated by Ansible system baseline upgrade"
+        connect_timeout: 5
+        reboot_timeout: "{{ system_reboot_timeout | default(600) }}"
+        pre_reboot_delay: 0
+        post_reboot_delay: 15
+        test_command: whoami
+      when:
+        - _system_reboot_required.stat.exists
+        - system_auto_reboot | default(true) | bool
+
+- name: Install essential baseline diagnostic and troubleshooting utilities
+  ansible.builtin.apt:
+    name: "{{ system_base_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
 - name: Configure systemd-timesyncd NTP synchronization
   ansible.builtin.template:
     src: timesyncd.conf.j2
@@ -32,13 +65,6 @@
     name: systemd-timesyncd
     state: started
     enabled: true
-
-- name: Install essential baseline diagnostic and troubleshooting utilities
-  ansible.builtin.apt:
-    name: "{{ system_base_packages }}"
-    state: present
-    update_cache: true
-    cache_valid_time: 3600
 
 - name: Ensure /etc/systemd/journald.conf.d directory exists
   ansible.builtin.file:

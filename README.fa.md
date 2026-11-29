@@ -41,63 +41,86 @@
    ```
    *(نکته: پکیج `sshpass` فقط برای لاگین اولیه با پسورد در مرحله ۱ نیاز است).*
 
-2. **بررسی یا ساخت کلید SSH اختصاصی ادمین:**
-   این پروژه از کلید امن Ed25519 واقع در مسیر `files/ssh_keys/ansible_admin` استفاده می‌کند. اگر کلید را ندارید، با دستور زیر آن را بسازید:
-   ```bash
-   mkdir -p files/ssh_keys
-   ssh-keygen -t ed25519 -f files/ssh_keys/ansible_admin -C "ansible-admin@bootstrap" -N ""
-   ```
-   *(فایل عمومی `files/ssh_keys/ansible_admin.pub` روی سرورها کپی می‌شود و فایل خصوصی نزد شما می‌ماند).*
+2. **تعیین استراتژی کلید SSH (انتخاب یکی از دو روش):**
+   * **روش اول (کلید اختصاصی پروژه):** یک کلید مجزا در پوشه `files/ssh_keys/` تولید کنید:
+     ```bash
+     mkdir -p files/ssh_keys
+     ssh-keygen -t ed25519 -f files/ssh_keys/ansible_admin -C "ansible-admin@bootstrap" -N ""
+     chmod 600 files/ssh_keys/ansible_admin
+     ```
+     *(کلید عمومی `files/ssh_keys/ansible_admin.pub` روی سرورها کپی می‌شود و کلید خصوصی نزد شما می‌ماند).*
+   * **روش دوم (استفاده از کلید شخصی سیستم شما - ساده‌تر و توصیه‌شده برای استفاده فردی):** اگر ترجیح می‌دهید به جای تولید کلید جدید، با همان کلید SSH موجود روی سیستم خودتان (`~/.ssh/id_ed25519`) متصل شوید:
+     - در فایل `inventories/production/group_vars/all.yml` مسیر کلید عمومی را به کلید سیستم خود تغییر دهید:
+       ```yaml
+       automation_user_ssh_public_key_file: ~/.ssh/id_ed25519.pub
+       ```
+     - در فایل `ansible.cfg` مسیر کلید خصوصی را تنظیم کنید:
+       ```ini
+       private_key_file = ~/.ssh/id_ed25519
+       ```
 
 ---
 
 ## 🚀 راهنمای سریع استفاده (در ۳ گام)
 
-### گام ۰: تنظیم آدرس IP سرور
+### گام ۰: تنظیم آدرس IP سرور در اینونتوری پروداکشن
 
-فایل اینونتوری تست (`inventories/test/hosts.ini`) یا پروداکشن (`inventories/production/hosts.ini`) را باز کنید و آدرس IP سرور خود را بنویسید:
+فایل اینونتوری پروداکشن (`inventories/production/hosts.ini`) را باز کنید و آدرس IP سرور خود را بنویسید:
 
 ```ini
 [all]
-my-server ansible_host=5.39.221.226 ansible_port=22
+prod-node-01 ansible_host=203.0.113.10 ansible_port=22
 
 [ubuntu_servers]
-my-server
+prod-node-01
 ```
 
 ---
 
 ### گام ۱: آماده‌سازی اولیه سرور خام (`bootstrap.yml`)
 
-این مرحله **فقط یک بار** برای هر سرور جدید اجرا می‌شود. در این گام با کاربر اولیه سرور (مثلاً `root` یا کاربر ارائه‌دهنده مثل `dev` یا `ubuntu`) لاگین کرده و کاربر عملیاتی `ansible-admin` را می‌سازیم:
+این مرحله **فقط یک بار** برای هر سرور جدید اجرا می‌شود. در این گام انسیبل کاربر عملیاتی `ansible-admin` را ساخته و کلید SSH ادمین را روی آن مستقر می‌کند. متناسب با نوع سرور و شیوه ارائه‌دهنده، دستور مربوطه را اجرا کنید:
 
+#### سناریو ۱: سرور با پسورد اولیه (Password Authentication)
+اگر دیتاسنتر یا هاستینگ سرور را با نام کاربری و پسورد تحویل داده است:
 ```bash
-# اگر لاگین اولیه با پسورد است:
-ansible-playbook -i inventories/test/hosts.ini bootstrap.yml -u root -k -K
+# اگر لاگین اولیه با کاربر root و پسورد است:
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u root -k -K
 
-# اگر کاربر اولیه dev یا ubuntu است:
-ansible-playbook -i inventories/test/hosts.ini bootstrap.yml -u dev -k -K
+# اگر کاربر اولیه ارائه‌دهنده ubuntu یا dev است:
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u ubuntu -k -K
 ```
-
 - `-k`: درخواست پسورد SSH کاربر اولیه
 - `-K`: درخواست پسورد sudo برای ارتقای دسترسی
 
+#### سناریو ۲: سرور ابری با کلید شخصی سیستم بدون پسورد (Cloud VPS / Cloud-Init)
+اگر در سرویس‌های ابری (مانند Hetzner, DigitalOcean, ArvanCloud و ...) سرور را با کلید SSH سیستم خود ساخته‌اید و سرور رمز عبور ندارد:
+```bash
+# اتصال با کاربر root و کلید سیستم:
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u root --private-key ~/.ssh/id_ed25519
+
+# اتصال با کاربر ارائه‌دهنده (مانند ubuntu یا debian) و کلید سیستم:
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u ubuntu --private-key ~/.ssh/id_ed25519
+```
+*(نکته: در این حالت انسیبل با کلید شما متصل شده، کاربر `ansible-admin` را می‌سازد و کلید تعیین‌شده در مرحله قبل را روی آن قرار می‌دهد).*
+
 **کاری که این مرحله انجام می‌دهد:**
 - کاربر اختصاصی و غیر روت `ansible-admin` ایجاد می‌شود.
-- کلید عمومی SSH شما در `~/.ssh/authorized_keys` آن قرار می‌گیرد.
+- کلید عمومی SSH ادمین در `~/.ssh/authorized_keys` آن قرار می‌گیرد.
 - دسترسی `sudo` بدون نیاز به رمز عبور برای این کاربر فعال می‌شود.
 
 ---
 
-### گام ۲: امن‌سازی و هاردنینگ کامل (`site.yml`)
+### گام ۲: امن‌سازی، به‌روزرسانی و هاردنینگ کامل (`site.yml`)
 
 از این مرحله به بعد، دیگر **هیچ رمزی نیاز نیست** و انسیبل مستقیماً با کلید SSH کاربر `ansible-admin` متصل می‌شود:
 
 ```bash
-ansible-playbook -i inventories/test/hosts.ini site.yml
+ansible-playbook -i inventories/production/hosts.ini site.yml
 ```
 
 **کاری که این مرحله انجام می‌دهد:**
+- **به‌روزرسانی پکیج‌ها و ریبوت خودکار (`roles/system`):** اجرای `apt update` و ارتقای کامل بسته‌های سیستم‌عامل (`apt upgrade -y`) برای رفع آسیب‌پذیری‌های امنیتی پکیج‌ها، بررسی وضعیت `/var/run/reboot-required` و ریبوت ایمن و خودکار در صورت نیاز به کرنل جدید.
 - **سیستم پایه و محیط هاست (`roles/system`):** تنظیم منطقه زمانی روی UTC، همگام‌سازی ساعت با `systemd-timesyncd`، نصب ابزارهای پایه و پکیج‌های تشخیصی، مدیریت و کنترل ماندگاری لاگ‌های سیستم‌عامل (`journald.conf.d`).
 - **محیط امنیتی شبکه (`roles/firewall` - ماژول عمیق ADR-0011):**
   - فایروال بومی nftables با سیاست بستن تمام ترافیک ورودی (`Default Deny`).
@@ -136,7 +159,7 @@ ansible-playbook -i inventories/test/hosts.ini site.yml
 برای اطمینان از اینکه همه خط‌مشی‌های امنیتی بدون کم‌وکاست اعمال شده‌اند، این پلی‌بوک ممیزی را اجرا کنید. این پلی‌بوک هیچ تغییری در سیستم ایجاد نمی‌کند و صرفاً وضعیت را اعتبارسنجی می‌کند:
 
 ```bash
-ansible-playbook -i inventories/test/hosts.ini verify.yml
+ansible-playbook -i inventories/production/hosts.ini verify.yml
 ```
 
 **موارد مورد بررسی (۲۰ آزمون):**
@@ -164,7 +187,7 @@ ansible-playbook -i inventories/test/hosts.ini verify.yml
 ابزار ممیزی Lynis به‌صورت یک **Compliance Audit Adapter** درون پلی‌بوک اعتبارسنجی (`verify.yml`) قرار گرفته است تا نقش‌های عملیاتی در `roles/` منحصراً ماژول‌های اعمال وضعیت پایدار باشند. برای اجرای اسکن عمیق امنیتی سرور با Lynis، کافی است تگ `lynis` را در پلی‌بوک ممیزی اجرا کنید:
 
 ```bash
-ansible-playbook -i inventories/test/hosts.ini verify.yml --tags lynis
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags lynis
 ```
 
 خروجی امتیاز و جزئیات ممیزی را مستقیماً در ترمینال نمایش می‌دهد:
@@ -220,7 +243,7 @@ maintenance_policy:
 
 **روش موقت (از طریق خط فرمان):**
 ```bash
-ansible-playbook -i inventories/test/hosts.ini site.yml -e docker_enabled=true
+ansible-playbook -i inventories/production/hosts.ini site.yml -e docker_enabled=true
 ```
 
 **روش دائمی (در فایل `inventories/<env>/group_vars/all.yml`):**
