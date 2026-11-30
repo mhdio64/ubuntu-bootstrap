@@ -37,9 +37,9 @@ Run these commands on your management workstation (Linux, macOS, or Windows WSL)
 1. **Install Python and Ansible tooling:**
    ```bash
    sudo apt update
-   sudo apt install -y python3 python3-pip ansible sshpass
+   sudo apt install -y python3 python3-pip python3-passlib ansible sshpass
    ```
-   *(Note: The `sshpass` package is required only for initial password-based authentication during Phase 1).*
+   *(Note: The `sshpass` package is required only for initial password-based authentication during Phase 1. `python3-passlib` is used by Ansible to securely hash passwords for emergency console access).*
 
 2. **Configure SSH Key Strategy (Choose one of two methods):**
    * **Method 1 (Dedicated Project Key):** Generate a distinct keypair inside `files/ssh_keys/`:
@@ -310,6 +310,34 @@ By default, Docker routes exposed container ports (e.g. `-p 8080:80`) into the `
 - Container ports are shielded from unsolicited external internet ingress.
 - Containers retain outbound internet access and internal inter-container communication.
 - Local host processes (such as a host-level Nginx reverse proxy) can communicate with container ports directly.
+
+### 6. Emergency Out-of-Band Cloud Console Access (Ansible Vault):
+After system hardening, remote SSH password authentication is disabled. However, if network access is lost, cloud providers (e.g., ArvanCloud, Hetzner, DigitalOcean) provide an Out-of-Band Web VNC or Serial Console. Because web consoles cannot use SSH keys, logging in requires account credentials.
+
+You can securely define emergency passwords for `root` and `ansible-admin` using **Ansible Vault**. Ansible automatically generates cryptographically salted SHA-512 hashes at deploy time, and tasks run with `no_log: true` so passwords never appear in logs or git history.
+
+#### Setting Up Vault Passwords:
+1. Create an encrypted vault file in the inventory group variables:
+   ```bash
+   ansible-vault create inventories/production/group_vars/vault.yml
+   ```
+2. Enter a master vault password, then define your desired emergency passwords:
+   ```yaml
+   emergency_root_password: "SuperSecretRootPassword123!"
+   emergency_admin_password: "SuperSecretAdminPassword123!"
+   ```
+3. To view or modify the vault later:
+   ```bash
+   ansible-vault edit inventories/production/group_vars/vault.yml
+   ```
+4. Run any playbook passing `--ask-vault-pass`:
+   ```bash
+   ansible-playbook -i inventories/production/hosts.ini site.yml --ask-vault-pass
+   ```
+   *(Or for initial bootstrapping: `ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u root -k --ask-vault-pass`)*
+
+> 💡 **Tip:** To avoid typing the vault password on every execution, save it to `~/.ansible_vault_pass` (`chmod 600 ~/.ansible_vault_pass`) and uncomment `# vault_password_file = ~/.ansible_vault_pass` in `ansible.cfg`.
+> If no `vault.yml` is created, emergency passwords default to empty strings and are safely skipped.
 
 ---
 

@@ -13,6 +13,15 @@
     append: true
     create_home: true
     state: present
+    password: "{{ (emergency_admin_password | password_hash('sha512')) if (emergency_admin_password is defined and emergency_admin_password | length > 0) else omit }}"
+  no_log: "{{ true if (emergency_admin_password is defined and emergency_admin_password | length > 0) else false }}"
+
+- name: Set emergency console password for root during bootstrap
+  ansible.builtin.user:
+    name: root
+    password: "{{ emergency_root_password | password_hash('sha512') }}"
+  no_log: true
+  when: emergency_root_password is defined and emergency_root_password | length > 0
 
 - name: Deploy authorized SSH public key for automation user
   ansible.posix.authorized_key:

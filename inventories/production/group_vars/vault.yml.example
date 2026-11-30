@@ -1,0 +1,22 @@
+---
+# Ansible Vault Example for Sensitive Credentials
+#
+# To create an encrypted vault file for production:
+#   ansible-vault create inventories/production/group_vars/vault.yml
+#
+# To encrypt an existing file:
+#   ansible-vault encrypt inventories/production/group_vars/vault.yml
+#
+# To edit an encrypted file:
+#   ansible-vault edit inventories/production/group_vars/vault.yml
+#
+# When running playbooks, pass:
+#   --ask-vault-pass
+# or configure in ansible.cfg:
+#   vault_password_file = ~/.ansible_vault_pass
+
+# Emergency Out-of-Band Console Access (Cloud VNC / Serial)
+# Plaintext passwords stored securely inside this encrypted Vault.
+# Ansible automatically generates SHA-512 crypt hashes upon deployment.
+emergency_root_password: "ChangeMe_Root_Console_SecretPassword123!"
+emergency_admin_password: "ChangeMe_Admin_Console_SecretPassword123!"

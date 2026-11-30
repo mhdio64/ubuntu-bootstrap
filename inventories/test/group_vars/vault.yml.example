@@ -1,0 +1,11 @@
+---
+# Ansible Vault Example for Sensitive Credentials (Test Environment)
+#
+# To create an encrypted vault file for test:
+#   ansible-vault create inventories/test/group_vars/vault.yml
+#
+# When running playbooks, pass:
+#   --ask-vault-pass
+
+emergency_root_password: "ChangeMe_Test_Root_Password123!"
+emergency_admin_password: "ChangeMe_Test_Admin_Password123!"
