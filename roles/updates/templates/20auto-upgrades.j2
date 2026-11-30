@@ -1,4 +1,4 @@
-// Managed by Ansible (ubuntu-bootstrap - Autonomous Maintenance Policy)
+// Managed by Ansible (ubuntu-debian-bootstrap - Autonomous Maintenance Policy)
 APT::Periodic::Update-Package-Lists "{{ '0' if maintenance_policy.mode == 'disabled' else '1' }}";
 APT::Periodic::Download-Upgradeable-Packages "{{ '0' if maintenance_policy.mode == 'disabled' else '1' }}";
 APT::Periodic::Unattended-Upgrade "{{ '0' if maintenance_policy.mode == 'disabled' else '1' }}";

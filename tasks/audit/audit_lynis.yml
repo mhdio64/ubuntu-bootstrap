@@ -24,7 +24,7 @@
       ansible.builtin.copy:
         dest: /etc/lynis/custom.prf
         content: |
-          # Managed by Ansible (ubuntu-bootstrap - Lynis Compliance Audit Adapter)
+          # Managed by Ansible (ubuntu-debian-bootstrap - Lynis Compliance Audit Adapter)
           # Documented test exclusions for cloud virtual server architecture
           # FILE-6310: Cloud VPS instances utilize unified root filesystem
           skip-test=FILE-6310

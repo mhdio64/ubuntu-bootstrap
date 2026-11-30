@@ -1,4 +1,4 @@
-// Managed by Ansible (ubuntu-bootstrap - Autonomous Maintenance Policy)
+// Managed by Ansible (ubuntu-debian-bootstrap - Autonomous Maintenance Policy)
 {% if ansible_facts['distribution'] == 'Debian' %}
 Unattended-Upgrade::Origins-Pattern {
     "origin=Debian,codename=${distro_codename},label=Debian-Security";

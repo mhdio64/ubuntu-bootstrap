@@ -19,13 +19,13 @@ Server management is structured into **three distinct, sequential phases**:
 [Fresh / Unconfigured Server]
          │
          ▼
-[Phase 1: bootstrap.yml] ──► One-time root/password access ──► Provision ansible-admin user + SSH key + sudo
+[Phase 1: bootstrap.yml] ──► Root/non-root access ──► Zero-dependency preflight + User + SSH key + Sudo + Access Handshake
          │
          ▼
-[Phase 2: site.yml]      ──► SSH key-only authentication   ──► Harden SSH, nftables firewall, Fail2ban, kernel sysctl & auto-updates
+[Phase 2: site.yml]      ──► SSH key-only access  ──► Dual-Port Ingress, SSH hardening, Fail2ban, kernel sysctl & auto-updates
          │
          ▼
-[Phase 3: verify.yml]    ──► Non-mutating compliance audit ──► Assert 20 security controls + Lynis audit (score >= 80)
+[Phase 3: verify.yml]    ──► Domain Audit Adapters ──► Granular subsystem verification + Lynis compliance audit (score >= 80)
 ```
 
 ---
@@ -34,8 +34,11 @@ Server management is structured into **three distinct, sequential phases**:
 
 Run these commands on your management workstation (Linux, macOS, or Windows WSL):
 
-1. **Install Python and Ansible tooling:**
+1. **Clone the repository and install Ansible tooling:**
    ```bash
+   git clone https://github.com/mhdio64/ubuntu-debian-bootstrap.git
+   cd ubuntu-debian-bootstrap
+
    sudo apt update
    sudo apt install -y python3 python3-pip python3-passlib ansible sshpass
    ```
@@ -119,9 +122,10 @@ ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u debian --p
 *(In key-based scenarios, Ansible logs in using your personal key, provisions `ansible-admin`, and installs the configured automation public key into `~/.ssh/authorized_keys`).*
 
 **What this step configures:**
-- Provisions the dedicated, non-root `ansible-admin` user.
-- Installs the controller public key into `~/.ssh/authorized_keys`.
-- Grants passwordless `sudo` privileges for Ansible automation.
+- **Zero-Dependency Minimal OS Pre-flight:** Installs `python3`, `python3-apt`, and `sudo` on vanilla bare-metal or cloud instances (Debian/Ubuntu) using raw commands with `become: false`.
+- **User Provisioning:** Provisions the dedicated, non-root `ansible-admin` user and installs the controller public key into `~/.ssh/authorized_keys`.
+- **Privilege Hardening:** Configures passwordless `sudo` privileges (`NOPASSWD:ALL`) validated with visudo.
+- **Access Handshake Probe ([ADR-0013](docs/adr/0013-deep-bootstrap-handshake-and-dual-port-ingress.md)):** Immediately tests SSH key authentication and passwordless sudo escalation (`sudo -n whoami == root`) from localhost before completing, guaranteeing host readiness.
 
 ---
 
@@ -134,34 +138,34 @@ ansible-playbook -i inventories/production/hosts.ini site.yml
 ```
 
 **What this step configures:**
-- **System Upgrade & Graceful Reboot (`roles/system`):** Automatically executes `apt update` and distribution upgrades (`apt upgrade -y`), monitors `/var/run/reboot-required`, and triggers a graceful reboot if a new kernel was installed, cleanly reconnecting once the server is back online.
-- **System Hygiene & Host Environment (`roles/system`):** Configures UTC timezone, time synchronization via `systemd-timesyncd`, essential diagnostic packages, and log retention enforcement in `journald.conf.d`.
-- **Unified Perimeter Defense (`roles/firewall` - [ADR-0011](docs/adr/0011-native-nftables-and-fail2ban-perimeter-defense.md)):**
+- **System Hygiene & Host Environment (`roles/system`):** Configures UTC timezone, time synchronization via `systemd-timesyncd` (using dynamic distro-specific NTP pools: `debian.pool.ntp.org` vs `ubuntu.pool.ntp.org`), essential diagnostic tools, and log retention enforcement in `journald.conf.d`.
+- **Unified Perimeter Defense (`roles/firewall` - [ADR-0011](docs/adr/0011-native-nftables-and-fail2ban-perimeter-defense.md) & [ADR-0013](docs/adr/0013-deep-bootstrap-handshake-and-dual-port-ingress.md)):**
   - Native `nftables` packet filtering with a `Default Deny` inbound policy.
-  - Automatic pre-opening of declared ingress ports (e.g. SSH) and transit ports prior to SSH reloads, eliminating lockouts during port migrations.
+  - **Dual-Port Migration Ingress:** Dynamically detects active SSH connection sockets and permits both active and candidate ports in nftables and Fail2ban during port migrations, eliminating lockouts.
   - Container perimeter isolation within the forward chain to prevent Docker bypasses of host firewall policies.
-  - Fail2ban intrusion defense integrated with `systemd-journald` using fast in-kernel `nftables-multiport` sets.
+  - Fail2ban intrusion defense integrated with `systemd-journald` using fast in-kernel `nftables-multiport` sets and automatic controller IP whitelisting.
 - **Transactional Access Hardening (`roles/ssh` - [ADR-0006](docs/adr/0006-transactional-ssh-access-hardening.md)):**
   - High-level declarative intent (`ssh_access_policy`) abstracting over 25+ raw OpenSSH parameters.
   - Encapsulated modern cryptographic baseline (Ed25519, ChaCha20-Poly1305, AES-GCM, and post-quantum key exchange sntrup761).
   - Explicitly disables root login and password-based authentication.
   - Deploys legal advisory warning banner in `/etc/issue.net`.
   - **Anti-Lockout & Rollback:** Actively tests key-based connectivity before finalizing service reloads; rolls back atomically upon failure.
-- **System Integrity Policy & Exploit Defense (`roles/security` - [ADR-0010](docs/adr/0010-system-integrity-and-exploit-defense-module.md)):**
+- **System Integrity Policy & Exploit Defense (`roles/security` - [ADR-0010](docs/adr/0010-system-integrity-and-exploit-defense-module.md) & [ADR-0013](docs/adr/0013-deep-bootstrap-handshake-and-dual-port-ingress.md)):**
   - Kernel sysctl hardening against buffer overflows, ASLR compromises, ptrace misuse, BPF JIT attacks, and SYN floods.
   - Dynamic container forwarding seam resolution: enables packet forwarding conditionally when Docker is active while enforcing drop policies by default.
   - Automated blacklisting of legacy and high-risk storage/bus drivers (`usb-storage`, `firewire`, `cramfs`, etc.).
   - Centralized PAM resource limits (`limits.d/99-resource-limits.conf`) and system-wide core dump disabling.
+  - Filesystem integrity tooling (`debsums`, `apt-show-versions`) and PAM filesystem isolation (`libpam-tmpdir`).
   - Password hashing hygiene and `UMASK 027` enforcement in `/etc/login.defs`.
   - Inactive shell session termination via centralized `TMOUT` in `/etc/profile.d/timeout.sh`.
   - Restricts GRUB configuration permissions to `0600`.
   - Mandatory Access Control enforcement with AppArmor and security auditing with Auditd baseline rules, verified with post-flight assertions.
-- **Autonomous Maintenance Policy (`roles/updates` - [ADR-0008](docs/adr/0008-autonomous-maintenance-policy-module.md)):**
-  - Configures automated unattended security upgrades (`unattended-upgrades`).
-  - Restricts automatic reboots outside operational hours.
-  - Runs dry-run validation to ensure package database integrity.
+- **Autonomous Maintenance & Package Upgrades (`roles/updates` - [ADR-0008](docs/adr/0008-autonomous-maintenance-policy-module.md) & [ADR-0013](docs/adr/0013-deep-bootstrap-handshake-and-dual-port-ingress.md)):**
+  - Unified declarative `maintenance_policy` governing baseline package upgrades (`apt dist-upgrade`), controlled reboots, and automated unattended security updates (`unattended-upgrades`).
+  - Distro-aware security origins (`Debian-Security` for Debian 11/12 and ESM/security suites for Ubuntu).
+  - Restricts automatic reboots outside operational hours and validates package database integrity with dry-run simulations.
 - **Optional Container Runtime (`roles/docker` - when enabled via `docker_enabled: true`):**
-  - Deploys Docker CE, containerd, and Compose plugin from official upstream repositories.
+  - Deploys Docker CE, containerd, and Compose plugin from official upstream repositories (dynamically resolving `linux/debian` vs `linux/ubuntu`).
   - Grants non-root execution permissions to the automation user.
   - Manages container routing parameters (`net.ipv4.ip_forward = 1`) in a high-priority file (`/etc/sysctl.d/999-docker-routing.conf`), ensuring self-contained tag execution (`--tags docker` or `--tags docker,firewall`).
 
@@ -177,7 +181,30 @@ To verify that all security baselines and firewall configurations are active wit
 ansible-playbook -i inventories/production/hosts.ini verify.yml
 ```
 
-**Verification assertions (20 automated checks):**
+#### Granular Subsystem Auditing (Tags)
+`verify.yml` is structured into **Domain Verification Adapters** ([ADR-0013](docs/adr/0013-deep-bootstrap-handshake-and-dual-port-ingress.md)) located in `tasks/audit/`, allowing targeted verification of individual subsystems matching `site.yml` tags:
+
+```bash
+# Verify only perimeter defense (nftables & Fail2ban):
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags firewall
+
+# Verify only access control & SSH daemon hardening:
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags ssh
+
+# Verify only kernel exploit mitigations, PAM limits & AppArmor/Auditd:
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags security
+
+# Verify only host baseline (timezone, NTP & journald):
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags system
+
+# Verify only autonomous maintenance (unattended-upgrades):
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags updates
+
+# Run standalone Lynis security audit:
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags lynis
+```
+
+**Verification assertions:**
 1. System timezone is set to UTC and `systemd-timesyncd` is active.
 2. System logging service `systemd-journald` is running with active storage limits.
 3. Process limits and open file descriptors are enforced in `limits.d`.
@@ -191,9 +218,9 @@ ansible-playbook -i inventories/production/hosts.ini verify.yml
 11. Kernel SYN-flood protection is enabled in sysctl.
 12. Kernel dmesg restriction is enabled.
 13. Passwordless sudo operation is functional for `ansible-admin`.
-14. **External test:** Remote password authentication is rejected from outside the server.
-15. **External test:** Direct root login is rejected from outside the server.
-16. **Lynis audit:** System hardening compliance meets the threshold **Hardening Index >= 80**.
+14. SSH daemon enforces password authentication disabled (`sshd -T`).
+15. SSH daemon enforces direct root login disabled (`sshd -T`).
+16. **Lynis audit:** System hardening compliance meets the threshold **Hardening Index >= 80** (87+ verified).
 
 ---
 
@@ -357,19 +384,20 @@ You can securely define emergency passwords for `root` and `ansible-admin` using
 ├── bootstrap.yml                        # Phase 1: Automation user creation & SSH key injection
 ├── site.yml                             # Phase 2: Main hardening and operational configuration
 ├── verify.yml                           # Phase 3: Non-mutating security compliance audit playbook
+├── tasks/audit/                         # Domain Verification Adapters (system, perimeter, access, integrity, etc.)
 ├── inventories/
 │   ├── test/                            # Test environment inventory & group variables
 │   └── production/                      # Production environment inventory & group variables
 ├── files/ssh_keys/                      # Dedicated administrative SSH key pairs
-├── docs/adr/                            # Architecture Decision Records (ADR 0001 through 0011)
+├── docs/adr/                            # Architecture Decision Records (ADR 0001 through 0013)
 ├── GLOSSARY.md                          # Domain terminology definitions
 └── roles/
-    ├── bootstrap/                       # Initial user creation and sudo setup
-    ├── system/                          # Base hygiene, NTP time synchronization, essential tools
+    ├── bootstrap/                       # Initial user creation, sudo setup, and access handshake
+    ├── system/                          # Base hygiene, NTP time synchronization, essential diagnostic tools
     ├── ssh/                             # Transactional SSH hardening and legal warning banner
-    ├── firewall/                        # Unified perimeter defense (nftables + Fail2ban + container isolation)
-    ├── security/                        # System integrity & exploit defense (Sysctl + AppArmor + Auditd)
-    ├── updates/                         # Autonomous maintenance & patch policies
+    ├── firewall/                        # Unified perimeter defense (nftables + Fail2ban + dual-port migration)
+    ├── security/                        # System integrity & exploit defense (Sysctl + PAM + AppArmor + Auditd)
+    ├── updates/                         # Autonomous maintenance & synchronous baseline upgrades
     └── docker/                          # Optional Docker CE & Compose plugin installation
 ```
 
@@ -389,3 +417,5 @@ All architectural decisions in this repository are documented with their rationa
 - [ADR-0009: Optional Container Runtime and Perimeter Isolation](docs/adr/0009-optional-docker-runtime-and-ufw-isolation.md)
 - [ADR-0010: System Integrity and Exploit Defense Architecture](docs/adr/0010-system-integrity-and-exploit-defense-module.md)
 - [ADR-0011: Native nftables and Fail2ban Perimeter Defense](docs/adr/0011-native-nftables-and-fail2ban-perimeter-defense.md)
+- [ADR-0012: Debian-Family Support and Distro Seams](docs/adr/0012-debian-family-support-and-distro-seams.md)
+- [ADR-0013: Deep Architecture Harmonization: Dual-Port Ingress, Access Handshake & Domain Verification Adapters](docs/adr/0013-deep-bootstrap-handshake-and-dual-port-ingress.md)

@@ -1,4 +1,4 @@
-# Managed by Ansible (ubuntu-bootstrap - Systemd Journal Retention)
+# Managed by Ansible (ubuntu-debian-bootstrap - Systemd Journal Retention)
 [Journal]
 Storage={{ system_journald_storage | default('persistent') }}
 SystemMaxUse={{ system_journald_max_use | default('1G') }}

@@ -127,7 +127,7 @@
   ansible.builtin.copy:
     dest: /etc/security/limits.d/10-disable-coredumps.conf
     content: |
-      # Managed by Ansible (ubuntu-bootstrap - Disable Core Dumps)
+      # Managed by Ansible (ubuntu-debian-bootstrap - Disable Core Dumps)
       * hard core 0
       * soft core 0
     owner: root

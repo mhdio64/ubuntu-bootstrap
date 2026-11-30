@@ -1,4 +1,4 @@
-# Managed by Ansible (ubuntu-bootstrap - SSH Hardening)
+# Managed by Ansible (ubuntu-debian-bootstrap - SSH Hardening)
 Port {{ _ssh_effective_policy.port }}
 PermitRootLogin {{ 'yes' if (_ssh_effective_policy.permit_root_login | bool) else 'no' }}
 PasswordAuthentication {{ 'yes' if (_ssh_effective_policy.password_authentication | bool) else 'no' }}

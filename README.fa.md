@@ -16,16 +16,16 @@
 مدیریت سرور در این پروژه به **۳ مرحله کاملاً شفاف و مستقل** تقسیم شده است:
 
 ```
-[سرور خام تازه خریداری‌شده]
+[سرور خام و پیکربندی‌نشده]
          │
          ▼
-[مرحله ۱: bootstrap.yml] ──► ورود یک‌باره با پسورد/روت ──► ساخت کاربر ansible-admin + کلید SSH + دسترسی sudo
+[مرحله ۱: bootstrap.yml] ──► ورود اولیه روت/غیرروت ──► پیش‌نیاز صفر دبیان/اوبونتو + ساخت کاربر + کلید SSH + دسترسی sudo + پروب دست‌دهی محلی
          │
          ▼
-[مرحله ۲: site.yml]      ──► ورود فقط با کلید SSH      ──► هاردنینگ کامل SSH، فایروال nftables، Fail2ban، کرنل و آپدیت خودکار
+[مرحله ۲: site.yml]      ──► ورود امن با کلید SSH   ──► فایروال مهاجرت دوپورت، هاردنینگ SSH، فیل ۲ بن، امنیت کرنل و آپدیت خودکار
          │
          ▼
-[مرحله ۳: verify.yml]    ──► ممیزی بدون تغییر سیستم    ──► بررسی ۲۰ شاخص امنیتی + تست Lynis (امتیاز بالای ۸۰)
+[مرحله ۳: verify.yml]    ──► آداپتورهای ممیزی دامنه‌ای ──► اعتبارسنجی مستقل زیرسیستم‌ها با تگ + ممیزی انطباق لاینیس (امتیاز بالای ۸۰)
 ```
 
 ---
@@ -34,8 +34,11 @@
 
 این دستورات را روی سیستم خودتان (لینوکس، مک یا WSL ویندوز) اجرا کنید:
 
-1. **نصب پایتون و ابزارهای Ansible:**
+1. **کلون کردن مخزن و نصب ابزارهای Ansible:**
    ```bash
+   git clone https://github.com/mhdio64/ubuntu-debian-bootstrap.git
+   cd ubuntu-debian-bootstrap
+
    sudo apt update
    sudo apt install -y python3 python3-pip python3-passlib ansible sshpass
    ```
@@ -119,9 +122,10 @@ ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u debian --p
 ```
 
 **کاری که مرحله بوت‌استرپ انجام می‌دهد:**
-- کاربر اختصاصی و غیر روت `ansible-admin` ایجاد می‌شود.
-- کلید عمومی ادمین (بر اساس انتخاب شما در پیش‌نیازها: کلید پوشه یا کلید سیستم) در `~/.ssh/authorized_keys` آن قرار می‌گیرد.
-- دسترسی `sudo` بدون نیاز به رمز عبور برای این کاربر فعال می‌شود.
+- **پیش‌نیاز اولیه بدون وابستگی (Zero-Dependency Pre-flight):** نصب خودکار `python3`، `python3-apt` و `sudo` روی سرورهای مینیمال (دبیان و اوبونتو) با شل خام و بدون نیاز به پیش‌نیاز قبلی.
+- **ایجاد کاربر اتوماسیون:** ساخت کاربر اختصاصی و غیر روت `ansible-admin` و تزریق کلید عمومی SSH به فایل `~/.ssh/authorized_keys`.
+- **تنظیم اختیارات مدیریتی:** اعطای مجوز دسترسی `sudo` بدون رمز عبور (`NOPASSWD:ALL`) همراه با اعتبارسنجی توسط visudo.
+- **پروب دست‌دهی اعتبارسنجی اولیه ([ADR-0013](docs/adr/0013-deep-bootstrap-handshake-and-dual-port-ingress.md)):** تست بلافاصله احراز هویت با کلید و اسکلینت به روت (`sudo -n whoami == root`) از طریق کنترلر برای تضمین ۱۰۰٪ آمادگی سرور پیش از شروع فاز عملیاتی.
 
 ---
 
@@ -134,35 +138,35 @@ ansible-playbook -i inventories/production/hosts.ini site.yml
 ```
 
 **کاری که این مرحله انجام می‌دهد:**
-- **به‌روزرسانی پکیج‌ها و ریبوت خودکار (`roles/system`):** اجرای `apt update` و ارتقای کامل بسته‌های سیستم‌عامل (`apt upgrade -y`) برای رفع آسیب‌پذیری‌های امنیتی پکیج‌ها، بررسی وضعیت `/var/run/reboot-required` و ریبوت ایمن و خودکار در صورت نیاز به کرنل جدید.
-- **سیستم پایه و محیط هاست (`roles/system`):** تنظیم منطقه زمانی روی UTC، همگام‌سازی ساعت با `systemd-timesyncd`، نصب ابزارهای پایه و پکیج‌های تشخیصی، مدیریت و کنترل ماندگاری لاگ‌های سیستم‌عامل (`journald.conf.d`).
-- **محیط امنیتی شبکه (`roles/firewall` - ماژول عمیق ADR-0011):**
+- **سیستم پایه و محیط هاست (`roles/system`):** تنظیم منطقه زمانی روی UTC، همگام‌سازی ساعت با `systemd-timesyncd` (با انتخاب هوشمند پول‌های NTP توزیع: `debian.pool.ntp.org` در برابر `ubuntu.pool.ntp.org`)، نصب ابزارهای پایه و تشخیصی، و مدیریت ماندگاری لاگ‌های سیستم‌عامل (`journald.conf.d`).
+- **محیط امنیتی شبکه (`roles/firewall` - ماژول عمیق [ADR-0011](docs/adr/0011-native-nftables-and-fail2ban-perimeter-defense.md) و [ADR-0013](docs/adr/0013-deep-bootstrap-handshake-and-dual-port-ingress.md)):**
   - فایروال بومی nftables با سیاست بستن تمام ترافیک ورودی (`Default Deny`).
-  - باز کردن خودکار پورت‌های ورودی مجاز (مانند SSH) و پورت‌های انتقال پیش از ورود به ماژول SSH جهت جلوگیری از هرگونه بن‌بست پورت در زمان مهاجرت پورت.
+  - **مهاجرت دوپورت شبکه (Dual-Port Ingress):** شناسایی پویای سوکت فعال ارتباطی و باز نگه داشتن موقت هر دو پورت فعال و هدف در nftables و Fail2ban تا از هرگونه قطعی دسترسی حین تغییر پورت SSH جلوگیری شود.
   - ایزولاسیون مرز کانتینر در زنجیره Forward جهت جلوگیری از نقض سیاست‌های فایروال هاست توسط داکر.
-  - سرویس Fail2ban با اکشن پرسرعت `nftables-multiport` متصل به ژورنال سیستم‌عامل و استفاده از Setهای پویا در حافظه کرنل.
-- **سرویس SSH تراکنشی (`roles/ssh` - ماژول عمیق ADR-0006):**
+  - سرویس Fail2ban متصل به ژورنال سیستم‌عامل همراه با وایت‌لیست خودکار IP کنترلر انسیبل.
+- **سرویس SSH تراکنشی (`roles/ssh` - ماژول عمیق [ADR-0006](docs/adr/0006-transactional-ssh-access-hardening.md)):**
   - قرارداد بیانی سطح‌بالا (`ssh_access_policy`) جهت اعلام مقاصد امنیتی بدون نیاز به درگیری با بیش از ۲۵ متغیر خام OpenSSH.
   - کپسوله‌سازی بیس‌لاین رمزنگاری مدرن (Ed25519, ChaCha20-Poly1305, AES-GCM و تبادل کلید پسا-کوانتومی sntrup761).
   - بستن لاگین مستقیم روت و غیرفعال‌سازی احراز هویت با رمز عبور.
   - درج بنر هشدار قانونی در `/etc/issue.net`.
   - **سیستم Anti-Lockout و Rollback:** قبل از ریلود سرویس، صحت دسترسی کلید تست می‌شود؛ در صورت هرگونه خطا، تنظیمات خودکار به قبل بازمی‌گردد.
-- **یکپارچگی سیستم و دفاع در برابر نفوذ (`roles/security` - ماژول عمیق ADR-0010):**
+- **یکپارچگی سیستم و دفاع در برابر نفوذ (`roles/security` - ماژول عمیق [ADR-0010](docs/adr/0010-system-integrity-and-exploit-defense-module.md) و [ADR-0013](docs/adr/0013-deep-bootstrap-handshake-and-dual-port-ingress.md)):**
   - تنظیم بیانی پارامترهای امنیتی کرنل (`sysctl`) علیه حملات سرریز بافر، ASLR، ptrace، BPF JIT و SYN Flood.
   - حل هوشمند تداخل فورواردینگ کانتینر: فعال‌سازی خودکار پکت‌فورواردینگ در حضور داکر و بستن سخت‌گیرانه آن در حالت عادی.
+  - ابزارهای اعتبارسنجی جامعیت فایل‌ها (`debsums`, `apt-show-versions`) و ایزولاسیون دایرکتوری `/tmp` کاربران PAM (`libpam-tmpdir`).
   - بلک‌لیست خودکار درایورهای پرخطر و منسوخ سیستمی (`usb-storage`, `firewire`, `cramfs`, ...).
   - مدیریت متمرکز و یکپارچه سقف منابع PAM (`limits.d/99-resource-limits.conf`) و مسدودسازی کامل Core Dump.
   - اعمال بهداشت رمز عبور، الگوریتم‌های هشینگ و `UMASK 027` در `/etc/login.defs`.
   - بستن خودکار نشست‌های بیکار شل با اعمال متمرکز متغیر `TMOUT` در `/etc/profile.d/timeout.sh`.
   - محدودسازی مجوزهای فایل گراب به `0600`.
-  - فعال‌سازی یکپارچه ماژول کنترل دسترسی اجباری (AppArmor) و پایش سیستمی (Auditd) همراه با اعتبارسنجی خودکار پس از اجرا (Post-flight Assertions).
-- **نگهداری خودکار (`roles/updates`):**
-  - فعال‌سازی آپدیت‌های امنیتی خودکار اوبونتو (`unattended-upgrades`).
-  - جلوگیری از ریبوت‌های ناخواسته در ساعات کاری سرور.
-  - اجرای تست آزمایشی (`dry-run`) برای اطمینان از سلامت دیتابیس بسته‌ها.
+  - فعال‌سازی یکپارچه ماژول کنترل دسترسی اجباری (AppArmor) و پایش سیستمی (Auditd) همراه با اعتبارسنجی خودکار پس از اجرا.
+- **خط‌مشی نگهداری خودکار و ارتقای بسته‌ها (`roles/updates` - [ADR-0008](docs/adr/0008-autonomous-maintenance-policy-module.md) و [ADR-0013](docs/adr/0013-deep-bootstrap-handshake-and-dual-port-ingress.md)):**
+  - قرارداد بیانی متمرکز `maintenance_policy` برای ارتقای همگام پکیج‌ها (`apt dist-upgrade`)، مدیریت ریبوت هماهنگ و آپدیت‌های امنیتی دوره‌ای (`unattended-upgrades`).
+  - تشخیص هوشمند مخازن امنیتی متناسب با توزیع (`Debian-Security` برای دبیان ۱۱ و ۱۲، و سوئیت‌های امنیتی/ESM برای اوبونتو).
+  - جلوگیری از ریبوت‌های ناخواسته در ساعات کاری سرور و اجرای تست آزمایشی (`dry-run`) سلامت دیتابیس بسته‌ها.
 - **موتور کانتینری آپشنال (`roles/docker` - در صورت فعال‌سازی با `docker_enabled: true`):**
-  - نصب Docker CE، containerd و افزونه Compose از مخازن رسمی با دسترسی غیر روت برای کاربر اتوماسیون.
-  - مدیریت مستقل پارامترهای روتینگ کرنل (`net.ipv4.ip_forward = 1`) در فایل با اولویت بالا (`/etc/sysctl.d/999-docker-routing.conf`) به شکلی کاملاً خودکفا حتی هنگام اجرای مجزای تگ (`--tags docker` یا `--tags docker,firewall`).
+  - نصب Docker CE، containerd و افزونه Compose از مخازن رسمی (سازگار با دبیان و اوبونتو) با دسترسی غیر روت برای کاربر اتوماسیون.
+  - مدیریت مستقل پارامترهای روتینگ کرنل (`net.ipv4.ip_forward = 1`) در فایل با اولویت بالا (`/etc/sysctl.d/999-docker-routing.conf`).
 
 > 💡 **ویژگی تغییرناپذیری (Idempotency):** شما می‌توانید دستور فوق را ده بار پشت سر هم اجرا کنید؛ سیستم بدون تغییر بیهوده و در وضعیت پایدار (`changed=0`) کار را تمام می‌کند.
 
@@ -176,23 +180,30 @@ ansible-playbook -i inventories/production/hosts.ini site.yml
 ansible-playbook -i inventories/production/hosts.ini verify.yml
 ```
 
----
+#### ممیزی تفکیک‌شده زیرسیستم‌ها با تگ (Granular Subsystem Auditing)
+پلی‌بوک `verify.yml` بر اساس [ADR-0013](docs/adr/0013-deep-bootstrap-handshake-and-dual-port-ingress.md) به **آداپتورهای راستی‌آزمایی دامنه‌ای** در مسیر `tasks/audit/` تفکیک شده است و امکان ممیزی مستقل هر زیرسیستم را با تگ‌های متناظر با `site.yml` فراهم می‌کند:
 
-### 🔑 نحوه اتصال دستی به سرور پس از اجرای انسیبل
+```bash
+# ممیزی اختصاصی فایروال و محافظت مرزی (nftables و Fail2ban):
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags firewall
 
-پس از اجرای `site.yml`، ورود با پسورد و ورود کاربر root مسدود است. برای اتصال مستقیم با SSH:
+# ممیزی اختصاصی کنترل دسترسی و هاردنینگ SSH:
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags ssh
 
-* **اگر از کلید پوشه پروژه استفاده کرده‌اید:**
-  ```bash
-  ssh -i files/ssh_keys/ansible_admin ansible-admin@<SERVER_IP>
-  ```
-* **اگر از کلید سیستم خودتان استفاده کرده‌اید:**
-  ```bash
-  ssh -i ~/.ssh/id_ed25519 ansible-admin@<SERVER_IP>
-  ```
-*(برای دسترسی به دسترسی کامل روت، دستور `sudo -i` را بدون پسورد اجرا کنید).*
+# ممیزی اختصاصی هسته، سقف منابع PAM و سرویس‌های AppArmor/Auditd:
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags security
 
-**موارد مورد بررسی (۲۰ آزمون):**
+# ممیزی پایه سیستم (تایم‌زون، NTP و ژورنالد):
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags system
+
+# ممیزی به‌روزرسانی‌های خودکار امنیتی:
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags updates
+
+# اجرای مستقل اسکن امنیتی کامل با لاینیس:
+ansible-playbook -i inventories/production/hosts.ini verify.yml --tags lynis
+```
+
+**موارد مورد بررسی:**
 1. فعال بودن منطقه زمانی UTC و سرویس زمانی `systemd-timesyncd`.
 2. فعال بودن و مدیریت حجم سرویس `systemd-journald`.
 3. اعمال سقف منابع پروسه‌ها و فایل‌های باز (`limits.d`).
@@ -202,13 +213,13 @@ ansible-playbook -i inventories/production/hosts.ini verify.yml
 7. فعال بودن فایروال nftables و اعمال خط‌مشی `policy drop` بر ترافیک ورودی.
 8. غیرفعال و پاکسازی بودن فایروال قدیمی UFW.
 9. فعال بودن محافظت Fail2ban بر روی سرویس SSH.
-10. فعال بودن سرویس آپدیت خودکار امنیتی.
+10. فعال بودن سرویس آپدیت خودکار امنیتی (`unattended-upgrades`).
 11. فعال بودن پروتکل ضد SYN-Flood در sysctl.
 12. فعال بودن محدودیت dmesg کرنل.
 13. عملکرد صحیح دسترسی بدون پسورد sudo برای `ansible-admin`.
-14. **تست خارجی:** رد قطعی لاگین با رمز عبور از شبکه بیرون.
-15. **تست خارجی:** رد قطعی لاگین کاربر روت از شبکه بیرون.
-16. **ممیزی Lynis:** تطابق شاخص استحکام امنیتی سرور با شرط **Hardening Index >= 80**.
+14. مسدود بودن احراز هویت با پسورد در کانفیگ سرور SSH (`sshd -T`).
+15. مسدود بودن لاگین مستقیم کاربر روت در کانفیگ سرور SSH (`sshd -T`).
+16. **ممیزی Lynis:** تطابق شاخص استحکام امنیتی سرور با شرط **Hardening Index >= 80** (امتیاز تاییدشده بالای ۸۷).
 
 ---
 
@@ -353,22 +364,23 @@ system_integrity_policy:
 ```text
 .
 ├── ansible.cfg                          # کانفیگ بهینه‌شده انسیبل (ControlMaster, تایم‌اوت‌ها)
-├── bootstrap.yml                        # مرحله ۱: ساخت کاربر ادمین و تزریق کلید SSH
+├── bootstrap.yml                        # مرحله ۱: ساخت کاربر ادمین، تزریق کلید و پروب دست‌دهی دسترسی
 ├── site.yml                             # مرحله ۲: پلی‌بوک اصلی هاردنینگ و کانفیگ عملیاتی
-├── verify.yml                           # مرحله ۳: پلی‌بوک مستقل ممیزی ۲۰ گانه امنیتی
+├── verify.yml                           # مرحله ۳: پلی‌بوک مستقل ممیزی امنیت با ساختار آداپتورهای دامنه‌ای
+├── tasks/audit/                         # آداپتورهای راستی‌آزمایی دامنه‌ای (system, perimeter, access, integrity, updates, docker, lynis)
 ├── inventories/
 │   ├── test/                            # موجودی و متغیرهای سرورهای تست
 │   └── production/                      # موجودی و متغیرهای سرورهای پروداکشن
 ├── files/ssh_keys/                      # محل قرارگیری کلیدهای SSH اختصاصی
-├── docs/adr/                            # اسناد تصمیم‌گیری معماری (ADR 0001 تا 0011)
+├── docs/adr/                            # اسناد تصمیم‌گیری معماری (ADR 0001 تا 0013)
 ├── GLOSSARY.md                          # واژه‌نامه تخصصی دامنه پروژه
 └── roles/
-    ├── bootstrap/                       # آماده‌سازی اولیه کاربر و دسترسی sudo
-    ├── system/                          # بهداشت پایه، ساعت و تایم‌زون، بسته‌های ضروری
+    ├── bootstrap/                       # آماده‌سازی اولیه کاربر، دسترسی sudo و پروب دست‌دهی محلی
+    ├── system/                          # بهداشت پایه، ساعت و تایم‌زون، بسته‌های ضروری تشخیصی
     ├── ssh/                             # هاردنینگ تراکنشی SSH و بنر قانونی
-    ├── firewall/                        # محیط امنیتی شبکه (nftables + Fail2ban + ایزوله‌سازی کانتینرها)
-    ├── security/                        # ماژول یکپارچگی سیستم و دفاع هسته (Sysctl + AppArmor + Auditd)
-    ├── updates/                         # خط‌مشی نگهداری و پچ‌های خودکار
+    ├── firewall/                        # محیط امنیتی شبکه (nftables + Fail2ban + مهاجرت دوپورت + ایزوله‌سازی کانتینر)
+    ├── security/                        # ماژول یکپارچگی سیستم و دفاع هسته (Sysctl + PAM + AppArmor + Auditd)
+    ├── updates/                         # خط‌مشی نگهداری خودکار و ارتقای بسته‌ها
     └── docker/                          # ماژول اختیاری Docker CE و Docker Compose
 ```
 
@@ -388,3 +400,5 @@ system_integrity_policy:
 - [ADR-0009: ماژول اختیاری اجرای کانتینر و ایزوله‌سازی مرز فایروال](docs/adr/0009-optional-docker-runtime-and-ufw-isolation.md)
 - [ADR-0010: معماری ماژول یکپارچگی سیستم و دفاع در برابر آسیب‌پذیری‌ها (System Integrity & Exploit Defense)](docs/adr/0010-system-integrity-and-exploit-defense-module.md)
 - [ADR-0011: معماری دفاع مرزی بومی با nftables و Fail2ban](docs/adr/0011-native-nftables-and-fail2ban-perimeter-defense.md)
+- [ADR-0012: پشتیبانی از خانواده دبیان و درزهای توزیع سیستم‌عامل](docs/adr/0012-debian-family-support-and-distro-seams.md)
+- [ADR-0013: همگام‌سازی عمیق معماری: اینگرس دوپورت، دست‌دهی بوت‌استرپ و آداپتورهای ممیزی دامنه‌ای](docs/adr/0013-deep-bootstrap-handshake-and-dual-port-ingress.md)

@@ -33,7 +33,7 @@
   ansible.builtin.copy:
     dest: /etc/sysctl.d/999-docker-routing.conf
     content: |
-      # Managed by Ansible (ubuntu-bootstrap - Docker Container Runtime Routing)
+      # Managed by Ansible (ubuntu-debian-bootstrap - Docker Container Runtime Routing)
       net.ipv4.ip_forward = 1
       net.ipv4.conf.all.forwarding = 1
       net.ipv4.conf.default.forwarding = 1
