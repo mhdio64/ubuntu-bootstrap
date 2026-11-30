@@ -27,7 +27,7 @@ table inet filter {
         ip6 nexthdr icmpv6 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert } accept
 
         # Ingress allowed rules
-{% set active_port = ansible_port | default(22) | int %}
+{% set active_port = _firewall_active_ssh_port | default(ansible_port | default(22)) | int %}
 {% set target_port = _firewall_target_ssh_port | default(ssh_port | default(22)) | int %}
 {% if active_port != target_port %}
         tcp dport {{ active_port }} accept comment "Active Ansible connection port (migration transition)"

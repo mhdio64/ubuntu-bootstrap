@@ -16,11 +16,12 @@ docker_live_restore: true
 docker_userland_proxy: false
 
 # Official upstream Docker repository settings
+_docker_distro_slug: "{{ 'debian' if ansible_distribution == 'Debian' else 'ubuntu' }}"
 docker_apt_arch: "{{ 'amd64' if ansible_architecture == 'x86_64' else ( 'arm64' if ansible_architecture == 'aarch64' else ansible_architecture ) }}"
 docker_apt_release: "{{ ansible_distribution_release }}"
-docker_apt_gpg_url: "https://download.docker.com/linux/ubuntu/gpg"
+docker_apt_gpg_url: "https://download.docker.com/linux/{{ _docker_distro_slug }}/gpg"
 docker_apt_gpg_path: "/etc/apt/keyrings/docker.asc"
-docker_apt_repo: "deb [arch={{ docker_apt_arch }} signed-by={{ docker_apt_gpg_path }}] https://download.docker.com/linux/ubuntu {{ docker_apt_release }} stable"
+docker_apt_repo: "deb [arch={{ docker_apt_arch }} signed-by={{ docker_apt_gpg_path }}] https://download.docker.com/linux/{{ _docker_distro_slug }} {{ docker_apt_release }} stable"
 
 # Core packages
 docker_packages:

@@ -1,13 +1,26 @@
 ---
 # Defaults for Host Environment Baseline (roles/system)
 system_timezone: "{{ timezone | default('UTC') }}"
-system_timesyncd_ntp_servers: "{{ timesyncd_ntp_servers | default(['0.ubuntu.pool.ntp.org', '1.ubuntu.pool.ntp.org', 'time.cloudflare.com', 'time.google.com']) }}"
 
-# System Package Upgrade & Reboot Policy
-system_upgrade_packages: true
-system_upgrade_type: "dist"
-system_auto_reboot: true
-system_reboot_timeout: 600
+# Distro Seam: encapsulated distribution NTP pool determination
+_system_distro_ntp_slug: "{{ 'debian' if (ansible_facts['distribution'] | default('Debian')) == 'Debian' else 'ubuntu' }}"
+system_timesyncd_ntp_servers: >-
+  {{
+    timesyncd_ntp_servers | default([
+      '0.' ~ _system_distro_ntp_slug ~ '.pool.ntp.org',
+      '1.' ~ _system_distro_ntp_slug ~ '.pool.ntp.org',
+      'time.cloudflare.com',
+      'time.google.com'
+    ])
+  }}
+system_timesyncd_fallback_ntp_servers: >-
+  {{
+    timesyncd_fallback_ntp_servers | default([
+      '0.' ~ _system_distro_ntp_slug ~ '.pool.ntp.org',
+      '1.' ~ _system_distro_ntp_slug ~ '.pool.ntp.org',
+      '2.' ~ _system_distro_ntp_slug ~ '.pool.ntp.org'
+    ])
+  }}
 
 system_base_packages:
   - curl
@@ -23,9 +36,6 @@ system_base_packages:
   - vim
   - unzip
   - systemd-timesyncd
-  - libpam-tmpdir
-  - debsums
-  - apt-show-versions
 
 # Journald Retention Policy (/etc/systemd/journald.conf.d/99-journal-size.conf)
 system_journald_storage: "persistent"

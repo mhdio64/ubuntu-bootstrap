@@ -1,20 +1,21 @@
 ---
 # Defaults for Autonomous Maintenance Policy module (roles/updates)
 
-# Declarative Maintenance Policy Interface
-# mode:
-#   security_only: Apply Ubuntu security updates automatically (standard baseline)
-#   all_updates: Apply security and standard distribution updates
-#   disabled: Disable automated package upgrades
-# reboot_enabled: Whether to automatically reboot if required (default: false)
-# reboot_time: Scheduled time for automated reboot in 24h format (default: '03:30')
-maintenance_policy:
+# Internal maintenance defaults (consolidating synchronous baseline upgrades and unattended updates)
+_maintenance_default_policy:
   mode: security_only
+  baseline_upgrade: "{{ system_upgrade_packages | default(true) | bool }}"
+  upgrade_type: "{{ system_upgrade_type | default('dist') }}"
+  auto_reboot: "{{ system_auto_reboot | default(false) | bool }}"
+  reboot_timeout: "{{ system_reboot_timeout | default(600) | int }}"
   reboot_enabled: false
   reboot_time: "03:30"
   auto_clean_interval: 7
   remove_unused_dependencies: true
   remove_unused_kernel_packages: true
+
+# Declarative Maintenance Policy Interface (caller overrides)
+maintenance_policy: {}
 
 # Verification options
 maintenance_validate_dry_run: true

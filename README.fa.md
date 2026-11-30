@@ -2,12 +2,12 @@
   <a href="README.md">English</a> • <b>فارسی</b>
 </p>
 
-# راهنمای جامع راه‌اندازی و هاردنینگ سرور اوبونتو با Ansible
-## (Ubuntu Server Bootstrap & Production Hardening)
+# راهنمای جامع راه‌اندازی و هاردنینگ سرورهای دبیان و اوبونتو با Ansible
+## (Debian & Ubuntu Server Bootstrap & Production Hardening)
 
-این ریپوزیتوری یک ساختار خودکار، امن و تغییرناپذیر (Idempotent) با **Ansible** است که برای تبدیل یک سرور خام **Ubuntu LTS (22.04 / 24.04)** به یک سرور امن، استاندارد و آماده بهره‌برداری در سطح پروداکشن طراحی شده است.
+این ریپوزیتوری یک ساختار خودکار، امن و تغییرناپذیر (Idempotent) با **Ansible** است که برای تبدیل سرورهای خام **Debian (11 Bullseye / 12 Bookworm)** و **Ubuntu LTS (22.04 / 24.04)** به سرورهای استاندارد، فوق‌العاده امن و آماده بهره‌برداری در سطح پروداکشن طراحی شده است.
 
-این پروژه موفق به کسب شاخص استحکام امنیتی **Hardening Index >= 80** در ممیزی استاندارد **Lynis** شده و دارای سیستم ضد قفل‌شدگی (**Anti-Lockout**) و بازگشت خودکار (**Rollback**) است تا هیچ‌گاه دسترسی شما به سرور قطع نشود.
+این پروژه موفق به کسب شاخص استحکام امنیتی **Hardening Index >= 80** (امتیاز تاییدشده ۸۷+ روی دبیان ۱۲ و اوبونتو) در ممیزی استاندارد **Lynis** شده و دارای سیستم ضد قفل‌شدگی (**Anti-Lockout**) و بازگشت خودکار (**Rollback**) است تا هیچ‌گاه دسترسی شما به سرور قطع نشود.
 
 ---
 
@@ -72,9 +72,17 @@
 ```ini
 [all]
 prod-node-01 ansible_host=203.0.113.10 ansible_port=22
+deb-node-01  ansible_host=203.0.113.11 ansible_port=22
+
+[debian_family_servers:children]
+ubuntu_servers
+debian_servers
 
 [ubuntu_servers]
 prod-node-01
+
+[debian_servers]
+deb-node-01
 ```
 
 ---
@@ -90,12 +98,12 @@ ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u root -k
 ```
 - `-k`: درخواست پسورد SSH کاربر root را مطرح می‌کند (نیازی به `-K` نیست چون root نیازی به sudo ندارد).
 
-#### حالت ۲: سرور با کاربر غیر روت (مانند `ubuntu` یا `dev`) و رمز عبور Sudo
+#### حالت ۲: سرور با کاربر غیر روت (مانند `ubuntu`، `debian` یا `dev`) و رمز عبور Sudo
 اگر سرور با یک کاربر غیر روت تحویل داده شده که برای کارهای ادمین از `sudo` استفاده می‌کند:
 ```bash
-ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u ubuntu -k -K
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u debian -k -K
 ```
-- `-k`: درخواست پسورد SSH برای لاگین به کاربر `ubuntu`
+- `-k`: درخواست پسورد SSH برای لاگین به کاربر اولیه
 - `-K`: درخواست پسورد `sudo` برای ارتقای دسترسی به root در حین ساخت کاربر ادمین
 
 #### حالت ۳: سرور ابری (Cloud VPS) با کاربر `root` و کلید SSH سیستم (بدون پسورد)
@@ -104,10 +112,10 @@ ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u ubuntu -k 
 ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u root --private-key ~/.ssh/id_ed25519
 ```
 
-#### حالت ۴: سرور ابری (Cloud VPS) با کاربر غیر روت (مانند `ubuntu`) و کلید SSH سیستم
-اگر سرور ابری با کاربر پیش‌فرض غیر روت (مثل ubuntu در AWS یا دیجیتال‌اوشن) و کلید SSH بدون پسورد ساخته شده است:
+#### حالت ۴: سرور ابری (Cloud VPS) با کاربر غیر روت (مانند `ubuntu` یا `debian`) و کلید SSH سیستم
+اگر سرور ابری با کاربر پیش‌فرض غیر روت (مثل ubuntu یا debian در AWS یا دیجیتال‌اوشن) و کلید SSH بدون پسورد ساخته شده است:
 ```bash
-ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u ubuntu --private-key ~/.ssh/id_ed25519
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u debian --private-key ~/.ssh/id_ed25519
 ```
 
 **کاری که مرحله بوت‌استرپ انجام می‌دهد:**

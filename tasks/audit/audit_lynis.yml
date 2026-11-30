@@ -1,0 +1,115 @@
+---
+# tasks/audit/audit_lynis.yml - Lynis Security Audit & Compliance Adapter
+- name: Compliance Audit Adapter - Lynis Security Scanner
+  when: (run_lynis | default(false) | bool) or ('lynis' in ansible_run_tags) or ('audit' in ansible_run_tags)
+  block:
+    - name: Ensure Lynis package is installed
+      ansible.builtin.apt:
+        name: lynis
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      become: true
+
+    - name: Ensure Lynis configuration directory exists
+      ansible.builtin.file:
+        path: /etc/lynis
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+
+    - name: Deploy Lynis custom cloud profile
+      ansible.builtin.copy:
+        dest: /etc/lynis/custom.prf
+        content: |
+          # Managed by Ansible (ubuntu-bootstrap - Lynis Compliance Audit Adapter)
+          # Documented test exclusions for cloud virtual server architecture
+          # FILE-6310: Cloud VPS instances utilize unified root filesystem
+          skip-test=FILE-6310
+          # FILE-6311: Separate /var and /var/log partitions not supported on standard cloud root volume
+          skip-test=FILE-6311
+          # BOOT-5122: GRUB bootloader password out of scope for headless cloud VM
+          skip-test=BOOT-5122
+          # STRG-1840: USB storage drivers not applicable to cloud VM without physical attachments
+          skip-test=STRG-1840
+          # STRG-1846: FireWire storage drivers not applicable to cloud VM
+          skip-test=STRG-1846
+          # HRDN-7230: Heavy malware scanner prohibited by baseline policy to avoid high resource consumption
+          skip-test=HRDN-7230
+          # FINT-4350: Heavy file integrity tool prohibited by baseline policy to avoid excessive disk I/O
+          skip-test=FINT-4350
+          # LOGG-2154: External remote logging server is out of scope for single-node baseline provisioning
+          skip-test=LOGG-2154
+          # DEB-0810: apt-listbugs introduces interactive prompts that break unattended-upgrades
+          skip-test=DEB-0810
+          # DEB-0811: apt-listchanges introduces interactive pager prompts that block non-interactive operations
+          skip-test=DEB-0811
+          # BOOT-5264: Systemd unit security suggestions are informational and service-specific
+          skip-test=BOOT-5264
+          # NAME-4028: Cloud VPS instance uses provider internal DNS domain resolution
+          skip-test=NAME-4028
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+
+    - name: Execute Lynis system security audit
+      ansible.builtin.command:
+        cmd: lynis audit system --profile /etc/lynis/custom.prf --auditor "Ansible Security Audit" --quick --cronjob
+      become: true
+      register: audit_lynis_raw
+      changed_when: false
+      failed_when: false
+      async: 300
+      poll: 5
+
+- name: Check if Lynis report file exists
+  ansible.builtin.stat:
+    path: /var/log/lynis-report.dat
+  register: audit_lynis_report_stat
+  become: true
+
+- name: Audit - Read and verify Lynis Hardening Index if report exists
+  when: audit_lynis_report_stat.stat.exists | default(false)
+  block:
+    - name: Read Lynis audit report data
+      ansible.builtin.slurp:
+        src: /var/log/lynis-report.dat
+      become: true
+      register: audit_lynis_report_raw
+
+    - name: Parse Lynis report metrics
+      ansible.builtin.set_fact:
+        audit_lynis_index: >-
+          {{ (audit_lynis_report_raw.content | b64decode)
+             | regex_findall('hardening_index=([0-9]+)')
+             | first | default(0) | int }}
+        audit_lynis_warnings_list: >-
+          {{ (audit_lynis_report_raw.content | b64decode)
+             | regex_findall('warning\\[\\]=([^\r\n]+)') }}
+        audit_lynis_suggestions_list: >-
+          {{ (audit_lynis_report_raw.content | b64decode)
+             | regex_findall('suggestion\\[\\]=([^\r\n]+)') }}
+
+    - name: Display Lynis Security Audit Summary
+      ansible.builtin.debug:
+        msg:
+          - "=========================================================="
+          - "LYNIS SECURITY AUDIT REPORT SUMMARY"
+          - "=========================================================="
+          - "Hardening Index: {{ audit_lynis_index }} (Required Target: >= {{ lynis_min_hardening_index | default(80) }})"
+          - "Total Warnings Count: {{ audit_lynis_warnings_list | length }}"
+          - "Total Suggestions Count: {{ audit_lynis_suggestions_list | length }}"
+          - "Report File: /var/log/lynis-report.dat"
+          - "Log File: /var/log/lynis.log"
+          - "=========================================================="
+
+    - name: Assert Lynis Hardening Index meets threshold
+      ansible.builtin.assert:
+        that:
+          - audit_lynis_index | int >= (lynis_min_hardening_index | default(80) | int)
+        fail_msg: "Audit Failed: Lynis Hardening Index is {{ audit_lynis_index }}, below threshold of {{ lynis_min_hardening_index | default(80) }}."
+        success_msg: "Audit Passed: Lynis Hardening Index is {{ audit_lynis_index }} (>= {{ lynis_min_hardening_index | default(80) }})."
+      when: lynis_fail_under_min | default(true) | bool

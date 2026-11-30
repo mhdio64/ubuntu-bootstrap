@@ -4,7 +4,9 @@ bootstrap_automation_user: "{{ automation_user | default('ansible-admin') }}"
 bootstrap_automation_user_groups: "{{ automation_user_groups | default(['sudo']) }}"
 bootstrap_automation_user_shell: /bin/bash
 bootstrap_automation_ssh_public_key_file: "{{ automation_user_ssh_public_key_file | default('files/ssh_keys/ansible_admin.pub') }}"
+bootstrap_automation_ssh_private_key_file: "{{ automation_user_ssh_private_key_file | default(ansible_private_key_file | default('~/.ssh/ansible_admin')) }}"
 bootstrap_sudoers_file_name: "99-ansible-admin"
+bootstrap_validate_handshake: true
 
 # Optional Emergency Out-of-Band Console Access (Cloud VNC)
 emergency_root_password: ""

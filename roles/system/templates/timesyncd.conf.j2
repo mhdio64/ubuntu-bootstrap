@@ -1,4 +1,4 @@
 # Managed by Ansible (ubuntu-bootstrap)
 [Time]
 NTP={{ system_timesyncd_ntp_servers | join(' ') }}
-FallbackNTP=0.ubuntu.pool.ntp.org 1.ubuntu.pool.ntp.org 2.ubuntu.pool.ntp.org
+FallbackNTP={{ system_timesyncd_fallback_ntp_servers | join(' ') }}

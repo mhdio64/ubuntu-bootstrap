@@ -1,0 +1,29 @@
+---
+# tasks/audit/audit_system.yml - System Baseline Verification Adapter
+- name: Audit (System) - Verify UTC Timezone
+  ansible.builtin.command:
+    cmd: timedatectl show -p Timezone --value
+  register: audit_timezone
+  changed_when: false
+  failed_when: audit_timezone.stdout.strip() not in ['UTC', 'Etc/UTC']
+
+- name: Audit (System) - Verify systemd-timesyncd service is active
+  ansible.builtin.command:
+    cmd: systemctl is-active systemd-timesyncd
+  register: audit_timesyncd
+  changed_when: false
+  failed_when: audit_timesyncd.stdout.strip() != 'active'
+
+- name: Audit (System) - Verify systemd-journald service is active
+  ansible.builtin.command:
+    cmd: systemctl is-active systemd-journald
+  register: audit_journald_active
+  changed_when: false
+  failed_when: audit_journald_active.stdout.strip() != 'active'
+
+- name: Audit (System) - Verify systemd-journald retention policy via systemd configuration interface
+  ansible.builtin.command:
+    cmd: systemd-analyze cat-config systemd/journald.conf
+  register: audit_journald_cfg
+  changed_when: false
+  failed_when: audit_journald_cfg.stdout is not search('(?m)^\s*SystemMaxUse\s*=\s*\S+')

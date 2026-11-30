@@ -1,4 +1,44 @@
 ---
+- name: Compile effective maintenance policy
+  ansible.builtin.set_fact:
+    maintenance_policy: >-
+      {{
+        _maintenance_default_policy
+        | combine(maintenance_policy | default({}))
+      }}
+
+# -------------------------------------------------------------------------
+# Synchronous Baseline System Package Upgrades
+# -------------------------------------------------------------------------
+- name: Perform baseline system package update and upgrade
+  when: maintenance_policy.baseline_upgrade | default(true) | bool
+  block:
+    - name: Update apt cache and upgrade system packages
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+        upgrade: "{{ maintenance_policy.upgrade_type | default('dist') }}"
+
+    - name: Check if system reboot is required after upgrades
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: _maintenance_reboot_required
+
+    - name: Gracefully reboot server if required by package updates
+      ansible.builtin.reboot:
+        msg: "Reboot initiated by Ansible maintenance upgrade policy"
+        connect_timeout: 5
+        reboot_timeout: "{{ maintenance_policy.reboot_timeout | default(600) }}"
+        pre_reboot_delay: 0
+        post_reboot_delay: 15
+        test_command: whoami
+      when:
+        - _maintenance_reboot_required.stat.exists
+        - maintenance_policy.auto_reboot | default(false) | bool
+
+# -------------------------------------------------------------------------
+# Autonomous Unattended Upgrades Configuration
+# -------------------------------------------------------------------------
 - name: Install unattended-upgrades package
   ansible.builtin.apt:
     name: unattended-upgrades

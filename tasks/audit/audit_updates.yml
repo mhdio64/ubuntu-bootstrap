@@ -1,0 +1,8 @@
+---
+# tasks/audit/audit_updates.yml - Autonomous Maintenance Verification Adapter
+- name: Audit (Updates) - Verify unattended-upgrades service is active
+  ansible.builtin.command:
+    cmd: systemctl is-active unattended-upgrades
+  register: audit_unattended
+  changed_when: false
+  failed_when: audit_unattended.stdout.strip() != 'active'

@@ -13,9 +13,8 @@ banaction_allports = nftables-allports
 {% if perimeter_ignore_ips is defined and perimeter_ignore_ips %}
 {%   set _combined_ignore_ips = _combined_ignore_ips + perimeter_ignore_ips %}
 {% endif %}
-{% if (perimeter_auto_whitelist_controller | default(true) | bool) and (ansible_env is defined) and (ansible_env.SSH_CONNECTION is defined) %}
-{%   set _controller_ip = ansible_env.SSH_CONNECTION.split()[0] %}
-{%   set _combined_ignore_ips = _combined_ignore_ips + [_controller_ip] %}
+{% if (perimeter_auto_whitelist_controller | default(true) | bool) and (_firewall_controller_ip is defined and _firewall_controller_ip) %}
+{%   set _combined_ignore_ips = _combined_ignore_ips + [_firewall_controller_ip] %}
 {% endif %}
 ignoreip = {{ _combined_ignore_ips | unique | join(' ') }}
 
@@ -26,10 +25,10 @@ bantime.formula = ban.Time * (1<<(ban.Count if ban.Count<20 else 20)) * ban.Fact
 {% endif %}
 
 {% for rule in perimeter_ingress_rules if (rule.protect | default('none')) == 'brute_force' %}
-{% if (rule.comment is defined and 'ssh' in rule.comment | lower) or ((rule.port | string) == (ssh_port | default(22) | string)) %}
+{% if (rule.comment is defined and 'ssh' in rule.comment | lower) or ((rule.port | string) == (_firewall_target_ssh_port | default(ssh_port | default(22)) | string)) %}
 [sshd]
 enabled = true
-port = {{ rule.port }}
+port = {{ rule.port }}{% if (_firewall_active_ssh_port is defined) and (_firewall_target_ssh_port is defined) and ((_firewall_active_ssh_port | int) != (_firewall_target_ssh_port | int)) %},{{ _firewall_active_ssh_port }}{% endif %}
 backend = systemd
 maxretry = {{ perimeter_ban_policy.maxretry | default(5) }}
 {% endif %}

@@ -2,12 +2,12 @@
   <b>English</b> • <a href="README.fa.md">فارسی</a>
 </p>
 
-# Ubuntu Server Bootstrap & Hardening with Ansible
-## Production-Ready Baseline for Ubuntu LTS (22.04 / 24.04)
+# Debian & Ubuntu Server Bootstrap & Hardening with Ansible
+## Production-Ready Baseline for Debian (11 / 12) & Ubuntu LTS (22.04 / 24.04)
 
-An automated, idempotent, and security-focused Ansible framework designed to transform freshly provisioned **Ubuntu LTS (22.04 / 24.04)** servers into standardized, hardened production environments.
+An automated, idempotent, and security-focused Ansible framework designed to transform freshly provisioned **Debian (11 Bullseye / 12 Bookworm)** and **Ubuntu LTS (22.04 / 24.04)** servers into standardized, hardened production environments.
 
-The project achieves a Lynis security **Hardening Index >= 80** and incorporates an automated **Anti-Lockout Mechanism** with rollback validation to ensure administrative access is never severed during hardening.
+The project achieves a Lynis security **Hardening Index >= 80** (87+ verified on Debian 12 and Ubuntu) and incorporates an automated **Anti-Lockout Mechanism** with rollback validation to ensure administrative access is never severed during hardening.
 
 ---
 
@@ -70,9 +70,17 @@ Edit the production inventory file (`inventories/production/hosts.ini`) with you
 ```ini
 [all]
 prod-node-01 ansible_host=203.0.113.10 ansible_port=22
+deb-node-01  ansible_host=203.0.113.11 ansible_port=22
+
+[debian_family_servers:children]
+ubuntu_servers
+debian_servers
 
 [ubuntu_servers]
 prod-node-01
+
+[debian_servers]
+deb-node-01
 ```
 
 ---
@@ -88,10 +96,10 @@ ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u root -k
 ```
 - `-k`: Prompts for the root user's SSH password.
 
-#### Scenario 2: Initial Access with Non-Root User (e.g. `ubuntu` or `dev`) and Sudo Password
+#### Scenario 2: Initial Access with Non-Root User (e.g. `ubuntu`, `debian`, or `dev`) and Sudo Password
 If your hosting provider provisioned a non-root user that escalates via `sudo`:
 ```bash
-ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u ubuntu -k -K
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u debian -k -K
 ```
 - `-k`: Prompts for the SSH password of the user.
 - `-K`: Prompts for the `sudo` password to allow privilege escalation during user provisioning.
@@ -102,10 +110,10 @@ If you provisioned a cloud VPS (e.g. Hetzner, DigitalOcean, ArvanCloud, etc.) wi
 ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u root --private-key ~/.ssh/id_ed25519
 ```
 
-#### Scenario 4: Cloud VPS with Non-Root User (e.g. `ubuntu`) and System SSH Key (No Password)
-If your cloud VPS defaults to a non-root user (e.g. `ubuntu` on AWS or DigitalOcean) with key-based authentication:
+#### Scenario 4: Cloud VPS with Non-Root User (e.g. `ubuntu` or `debian`) and System SSH Key (No Password)
+If your cloud VPS defaults to a non-root user (e.g. `ubuntu` or `debian` on AWS/DigitalOcean/GCP) with key-based authentication:
 ```bash
-ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u ubuntu --private-key ~/.ssh/id_ed25519
+ansible-playbook -i inventories/production/hosts.ini bootstrap.yml -u debian --private-key ~/.ssh/id_ed25519
 ```
 
 *(In key-based scenarios, Ansible logs in using your personal key, provisions `ansible-admin`, and installs the configured automation public key into `~/.ssh/authorized_keys`).*

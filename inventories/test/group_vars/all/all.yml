@@ -15,11 +15,7 @@ automation_user_ssh_public_key_file: files/ssh_keys/ansible_admin.pub
 
 # Base system & NTP
 timezone: UTC
-timesyncd_ntp_servers:
-  - 0.ubuntu.pool.ntp.org
-  - 1.ubuntu.pool.ntp.org
-  - time.cloudflare.com
-  - time.google.com
+# timesyncd_ntp_servers: [] (encapsulated within roles/system defaults)
 
 # Declarative SSH Access Posture Contract (ADR-0006)
 ssh_access_policy:

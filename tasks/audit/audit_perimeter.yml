@@ -1,0 +1,34 @@
+---
+# tasks/audit/audit_perimeter.yml - Perimeter Defense & Intrusion Deterrence Verification Adapter
+- name: Audit (Perimeter) - Verify nftables service is active
+  ansible.builtin.command:
+    cmd: systemctl is-active nftables
+  become: true
+  register: audit_nftables
+  changed_when: false
+  failed_when: audit_nftables.stdout.strip() != 'active'
+
+- name: Audit (Perimeter) - Verify nftables ruleset is loaded and enforcing drop policy
+  ansible.builtin.command:
+    cmd: nft list ruleset
+  become: true
+  register: audit_nftables_ruleset
+  changed_when: false
+  failed_when: >
+    'table inet filter' not in audit_nftables_ruleset.stdout or
+    'hook input priority filter; policy drop' not in audit_nftables_ruleset.stdout
+
+- name: Audit (Perimeter) - Verify legacy UFW is not active
+  ansible.builtin.command:
+    cmd: systemctl is-active ufw
+  register: audit_ufw_inactive
+  changed_when: false
+  failed_when: audit_ufw_inactive.stdout.strip() == 'active'
+
+- name: Audit (Perimeter) - Verify Fail2ban is active and monitoring sshd jail
+  ansible.builtin.command:
+    cmd: fail2ban-client status sshd
+  become: true
+  register: audit_fail2ban
+  changed_when: false
+  failed_when: "'Status for the jail: sshd' not in audit_fail2ban.stdout"

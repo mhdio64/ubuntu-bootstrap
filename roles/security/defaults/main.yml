@@ -31,6 +31,12 @@ emergency_admin_password: ""
 
 _security_default_session_timeout: 900
 
+# Security integrity and PAM filesystem isolation packages
+security_integrity_packages:
+  - libpam-tmpdir
+  - debsums
+  - apt-show-versions
+
 # Optional operator sysctl overrides (empty by default)
 system_integrity_custom_sysctls: {}
 

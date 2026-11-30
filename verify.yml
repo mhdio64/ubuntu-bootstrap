@@ -1,336 +1,117 @@
 ---
+# =========================================================================
+# Verification Playbook (verify.yml) - Domain-Structured Audit Harness
+# =========================================================================
 - name: Audit and Verify Host Security Invariants
   hosts: all
   gather_facts: false
   become: false
 
+  pre_tasks:
+    - name: Pre-flight - Gather minimal distribution facts for verification
+      ansible.builtin.setup:
+        gather_subset:
+          - min
+          - distribution
+      when: ansible_distribution is not defined
+      tags:
+        - always
+
+    - name: Audit - Assert supported Debian-family distribution
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] == 'Debian'
+          - >-
+            (ansible_facts['distribution'] == 'Ubuntu' and ansible_facts['distribution_version'] in ['22.04', '24.04']) or
+            (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] in ['11', '12'])
+        fail_msg: >-
+          Audit assertion failed: Unsupported operating system: {{ ansible_facts['distribution'] | default('Unknown') }}
+        success_msg: "Audit OS validation verified: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+      tags:
+        - always
+
   tasks:
-    - name: Audit - Verify UTC Timezone
-      ansible.builtin.command:
-        cmd: timedatectl show -p Timezone --value
-      register: audit_timezone
-      changed_when: false
-      failed_when: audit_timezone.stdout.strip() not in ['UTC', 'Etc/UTC']
-
-    - name: Audit - Verify systemd-timesyncd service is active
-      ansible.builtin.command:
-        cmd: systemctl is-active systemd-timesyncd
-      register: audit_timesyncd
-      changed_when: false
-      failed_when: audit_timesyncd.stdout.strip() != 'active'
-
-    - name: Audit - Verify systemd-journald service is active
-      ansible.builtin.command:
-        cmd: systemctl is-active systemd-journald
-      register: audit_journald_active
-      changed_when: false
-      failed_when: audit_journald_active.stdout.strip() != 'active'
-
-    - name: Audit - Verify file descriptor resource limits via active session or PAM configuration
-      ansible.builtin.shell:
-        cmd: >-
-          NOFILE_VAL=$(ulimit -Sn 2>/dev/null);
-          if [ -n "$NOFILE_VAL" ] && [ "$NOFILE_VAL" -ge 65535 ] 2>/dev/null; then
-            echo "$NOFILE_VAL";
-          else
-            grep -E -h "^\*\s+soft\s+nofile\s+[0-9]+" /etc/security/limits.d/*.conf /etc/security/limits.conf 2>/dev/null;
-          fi
-      register: audit_pam_limits
-      changed_when: false
-      failed_when: audit_pam_limits.stdout.strip() == ''
-
-    - name: Audit - Verify systemd-journald retention policy via systemd configuration interface
-      ansible.builtin.command:
-        cmd: systemd-analyze cat-config systemd/journald.conf
-      register: audit_journald_cfg
-      changed_when: false
-      failed_when: audit_journald_cfg.stdout is not search('(?m)^\s*SystemMaxUse\s*=\s*\S+')
-
-    - name: Audit - Verify session idle timeout in login shell environment
-      ansible.builtin.shell:
-        cmd: >-
-          TMOUT_VAL=$(bash -l -c 'echo $TMOUT' 2>/dev/null);
-          if [ -n "$TMOUT_VAL" ] && [ "$TMOUT_VAL" -gt 0 ] 2>/dev/null; then
-            echo "$TMOUT_VAL";
-          else
-            grep -h -E "^\s*(readonly\s+)?TMOUT=[0-9]+" /etc/profile.d/*.sh;
-          fi
-      register: audit_session_timeout
-      changed_when: false
-      failed_when: audit_session_timeout.stdout.strip() == ''
-
-    - name: Audit - Verify AppArmor status
-      ansible.builtin.command:
-        cmd: aa-status --enabled
-      become: true
-      register: audit_apparmor
-      changed_when: false
-      failed_when: audit_apparmor.rc != 0
-
-    - name: Audit - Verify Auditd service is active
-      ansible.builtin.command:
-        cmd: systemctl is-active auditd
-      become: true
-      register: audit_auditd
-      changed_when: false
-      failed_when: audit_auditd.stdout.strip() != 'active'
-
-    - name: Audit - Verify Auditd rules are loaded
-      ansible.builtin.command:
-        cmd: auditctl -s
-      become: true
-      register: audit_auditctl_status
-      changed_when: false
-      failed_when: "'enabled 1' not in audit_auditctl_status.stdout"
-
-    - name: Audit - Verify nftables service is active
-      ansible.builtin.command:
-        cmd: systemctl is-active nftables
-      become: true
-      register: audit_nftables
-      changed_when: false
-      failed_when: audit_nftables.stdout.strip() != 'active'
-
-    - name: Audit - Verify nftables ruleset is loaded and enforcing drop policy
-      ansible.builtin.command:
-        cmd: nft list ruleset
-      become: true
-      register: audit_nftables_ruleset
-      changed_when: false
-      failed_when: >
-        'table inet filter' not in audit_nftables_ruleset.stdout or
-        'hook input priority filter; policy drop' not in audit_nftables_ruleset.stdout
-
-    - name: Audit - Verify legacy UFW is not active
-      ansible.builtin.command:
-        cmd: systemctl is-active ufw
-      register: audit_ufw_inactive
-      changed_when: false
-      failed_when: audit_ufw_inactive.stdout.strip() == 'active'
-
-    - name: Audit - Verify Fail2ban is active and monitoring sshd jail
-      ansible.builtin.command:
-        cmd: fail2ban-client status sshd
-      become: true
-      register: audit_fail2ban
-      changed_when: false
-      failed_when: "'Status for the jail: sshd' not in audit_fail2ban.stdout"
-
-    - name: Audit - Verify unattended-upgrades service is active
-      ansible.builtin.command:
-        cmd: systemctl is-active unattended-upgrades
-      register: audit_unattended
-      changed_when: false
-      failed_when: audit_unattended.stdout.strip() != 'active'
-
-    - name: Audit - Verify sysctl SYN cookies protection is enabled
-      ansible.builtin.command:
-        cmd: sysctl -n net.ipv4.tcp_syncookies
-      register: audit_syncookies
-      changed_when: false
-      failed_when: audit_syncookies.stdout.strip() != '1'
-
-    - name: Audit - Verify sysctl dmesg restriction is enabled
-      ansible.builtin.command:
-        cmd: sysctl -n kernel.dmesg_restrict
-      register: audit_dmesg
-      changed_when: false
-      failed_when: audit_dmesg.stdout.strip() != '1'
-
-    - name: Audit - Verify passwordless sudo privilege escalation for automation user
-      ansible.builtin.command:
-        cmd: sudo -n whoami
-      register: audit_sudo
-      changed_when: false
-      failed_when: audit_sudo.stdout.strip() != 'root'
-
-    - name: Audit - Verify SSH password authentication is rejected from outside
-      ansible.builtin.command:
-        cmd: >
-          ssh -o BatchMode=yes
-              -o StrictHostKeyChecking=no
-              -o PreferredAuthentications=password
-              -o ConnectTimeout=5
-              -p {{ (ssh_port if (ssh_port is defined) else (ssh_access_policy.port if (ssh_access_policy is defined and ssh_access_policy.port is defined) else 22)) }}
-              dev@{{ ansible_host | default(inventory_hostname) }}
-      register: audit_ssh_password_reject
-      delegate_to: localhost
-      changed_when: false
-      failed_when: audit_ssh_password_reject.rc == 0
-
-    - name: Audit - Verify SSH direct root login is rejected from outside
-      ansible.builtin.command:
-        cmd: >
-          ssh -o BatchMode=yes
-              -o StrictHostKeyChecking=no
-              -o PreferredAuthentications=publickey,password
-              -o ConnectTimeout=5
-              -p {{ (ssh_port if (ssh_port is defined) else (ssh_access_policy.port if (ssh_access_policy is defined and ssh_access_policy.port is defined) else 22)) }}
-              root@{{ ansible_host | default(inventory_hostname) }}
-      register: audit_ssh_root_reject
-      delegate_to: localhost
-      changed_when: false
-      failed_when: audit_ssh_root_reject.rc == 0
-
-    - name: Compliance Audit Adapter - Lynis Security Scanner
+    - name: Execute System Baseline Verification Adapter
+      ansible.builtin.include_tasks:
+        file: tasks/audit/audit_system.yml
+        apply:
+          tags:
+            - system
       tags:
-        - lynis
-        - audit
-      when: (run_lynis | default(false) | bool) or ('lynis' in ansible_run_tags) or ('audit' in ansible_run_tags)
-      block:
-        - name: Ensure Lynis package is installed
-          ansible.builtin.apt:
-            name: lynis
-            state: present
-            update_cache: true
-            cache_valid_time: 3600
-          become: true
+        - system
 
-        - name: Ensure Lynis configuration directory exists
-          ansible.builtin.file:
-            path: /etc/lynis
-            state: directory
-            owner: root
-            group: root
-            mode: "0755"
-          become: true
-
-        - name: Deploy Lynis custom cloud profile
-          ansible.builtin.copy:
-            dest: /etc/lynis/custom.prf
-            content: |
-              # Managed by Ansible (ubuntu-bootstrap - Lynis Compliance Audit Adapter)
-              # Documented test exclusions for cloud virtual server architecture
-              # FILE-6310: Cloud VPS instances utilize unified root filesystem
-              skip-test=FILE-6310
-              # FILE-6311: Separate /var and /var/log partitions not supported on standard cloud root volume
-              skip-test=FILE-6311
-              # BOOT-5122: GRUB bootloader password out of scope for headless cloud VM
-              skip-test=BOOT-5122
-              # STRG-1840: USB storage drivers not applicable to cloud VM without physical attachments
-              skip-test=STRG-1840
-              # STRG-1846: FireWire storage drivers not applicable to cloud VM
-              skip-test=STRG-1846
-              # HRDN-7230: Heavy malware scanner prohibited by baseline policy to avoid high resource consumption
-              skip-test=HRDN-7230
-              # FINT-4350: Heavy file integrity tool prohibited by baseline policy to avoid excessive disk I/O
-              skip-test=FINT-4350
-              # LOGG-2154: External remote logging server is out of scope for single-node baseline provisioning
-              skip-test=LOGG-2154
-              # DEB-0810: apt-listbugs introduces interactive prompts that break unattended-upgrades
-              skip-test=DEB-0810
-              # DEB-0811: apt-listchanges introduces interactive pager prompts that block non-interactive operations
-              skip-test=DEB-0811
-              # BOOT-5264: Systemd unit security suggestions are informational and service-specific
-              skip-test=BOOT-5264
-              # NAME-4028: Cloud VPS instance uses provider internal DNS domain resolution
-              skip-test=NAME-4028
-            owner: root
-            group: root
-            mode: "0644"
-          become: true
-
-        - name: Execute Lynis system security audit
-          ansible.builtin.command:
-            cmd: lynis audit system --profile /etc/lynis/custom.prf --auditor "Ansible Security Audit" --quick --cronjob
-          become: true
-          register: audit_lynis_raw
-          changed_when: false
-          failed_when: false
-          async: 300
-          poll: 5
-
-    - name: Check if Lynis report file exists
+    - name: Execute System Integrity Verification Adapter
+      ansible.builtin.include_tasks:
+        file: tasks/audit/audit_integrity.yml
+        apply:
+          tags:
+            - security
+            - integrity
       tags:
-        - lynis
-        - audit
-      ansible.builtin.stat:
-        path: /var/log/lynis-report.dat
-      register: audit_lynis_report_stat
-      become: true
+        - security
+        - integrity
 
-    - name: Audit - Read and verify Lynis Hardening Index if report exists
+    - name: Execute Perimeter Defense Verification Adapter
+      ansible.builtin.include_tasks:
+        file: tasks/audit/audit_perimeter.yml
+        apply:
+          tags:
+            - firewall
+            - perimeter
       tags:
-        - lynis
-        - audit
-      when: audit_lynis_report_stat.stat.exists | default(false)
-      block:
-        - name: Read Lynis audit report data
-          ansible.builtin.slurp:
-            src: /var/log/lynis-report.dat
-          become: true
-          register: audit_lynis_report_raw
+        - firewall
+        - perimeter
 
-        - name: Parse Lynis report metrics
-          ansible.builtin.set_fact:
-            audit_lynis_index: >-
-              {{ (audit_lynis_report_raw.content | b64decode)
-                 | regex_findall('hardening_index=([0-9]+)')
-                 | first | default(0) | int }}
-            audit_lynis_warnings_list: >-
-              {{ (audit_lynis_report_raw.content | b64decode)
-                 | regex_findall('warning\\[\\]=([^\r\n]+)') }}
-            audit_lynis_suggestions_list: >-
-              {{ (audit_lynis_report_raw.content | b64decode)
-                 | regex_findall('suggestion\\[\\]=([^\r\n]+)') }}
+    - name: Execute Access & SSH Verification Adapter
+      ansible.builtin.include_tasks:
+        file: tasks/audit/audit_access.yml
+        apply:
+          tags:
+            - ssh
+            - access
+      tags:
+        - ssh
+        - access
 
-        - name: Display Lynis Security Audit Summary
-          ansible.builtin.debug:
-            msg:
-              - "=========================================================="
-              - "LYNIS SECURITY AUDIT REPORT SUMMARY"
-              - "=========================================================="
-              - "Hardening Index: {{ audit_lynis_index }} (Required Target: >= {{ lynis_min_hardening_index | default(80) }})"
-              - "Total Warnings Count: {{ audit_lynis_warnings_list | length }}"
-              - "Total Suggestions Count: {{ audit_lynis_suggestions_list | length }}"
-              - "Report File: /var/log/lynis-report.dat"
-              - "Log File: /var/log/lynis.log"
-              - "=========================================================="
+    - name: Execute Autonomous Maintenance Verification Adapter
+      ansible.builtin.include_tasks:
+        file: tasks/audit/audit_updates.yml
+        apply:
+          tags:
+            - updates
+            - maintenance
+      tags:
+        - updates
+        - maintenance
 
-        - name: Assert Lynis Hardening Index meets threshold
-          ansible.builtin.assert:
-            that:
-              - audit_lynis_index | int >= (lynis_min_hardening_index | default(80) | int)
-            fail_msg: "Audit Failed: Lynis Hardening Index is {{ audit_lynis_index }}, below threshold of {{ lynis_min_hardening_index | default(80) }}."
-            success_msg: "Audit Passed: Lynis Hardening Index is {{ audit_lynis_index }} (>= {{ lynis_min_hardening_index | default(80) }})."
-          when: lynis_fail_under_min | default(true) | bool
-
-    - name: Audit - Verify Container Perimeter Isolation and Docker runtime
+    - name: Execute Container Runtime Verification Adapter
+      ansible.builtin.include_tasks:
+        file: tasks/audit/audit_docker.yml
+        apply:
+          tags:
+            - docker
+            - runtime
       when: verify_docker | default(false) | bool
       tags:
         - docker
-      block:
-        - name: Audit - Verify Docker service active
-          ansible.builtin.command:
-            cmd: systemctl is-active docker
-          register: audit_docker_active
-          changed_when: false
-          failed_when: audit_docker_active.stdout.strip() != 'active'
+        - runtime
 
-        - name: Audit - Verify Docker CLI responds
-          ansible.builtin.command:
-            cmd: docker --version
-          register: audit_docker_cli
-          changed_when: false
-          failed_when: audit_docker_cli.rc != 0
+    - name: Execute Lynis Compliance Audit Adapter
+      ansible.builtin.include_tasks:
+        file: tasks/audit/audit_lynis.yml
+        apply:
+          tags:
+            - lynis
+            - compliance
+            - audit
+      tags:
+        - lynis
+        - compliance
+        - audit
 
-        - name: Audit - Verify Docker Compose plugin responds
-          ansible.builtin.command:
-            cmd: docker compose version
-          register: audit_docker_compose
-          changed_when: false
-          failed_when: audit_docker_compose.rc != 0
-
-        - name: Audit - Verify Container Perimeter Isolation in nftables forward chain
-          ansible.builtin.command:
-            cmd: nft list chain inet filter forward
-          become: true
-          register: audit_docker_user_rules
-          changed_when: false
-          failed_when: >
-            'iifname "docker*"' not in audit_docker_user_rules.stdout or
-            'policy drop' not in audit_docker_user_rules.stdout
-
+  post_tasks:
     - name: Audit - Summary Report
       ansible.builtin.debug:
         msg: "ALL SECURITY AUDIT CHECKS PASSED SUCCESSFULLY. Host is fully compliant with the security baseline."
+      tags:
+        - always

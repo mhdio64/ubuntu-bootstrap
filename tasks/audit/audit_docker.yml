@@ -1,0 +1,32 @@
+---
+# tasks/audit/audit_docker.yml - Container Runtime & Network Isolation Verification Adapter
+- name: Audit (Docker) - Verify Docker service active
+  ansible.builtin.command:
+    cmd: systemctl is-active docker
+  register: audit_docker_active
+  changed_when: false
+  failed_when: audit_docker_active.stdout.strip() != 'active'
+
+- name: Audit (Docker) - Verify Docker CLI responds
+  ansible.builtin.command:
+    cmd: docker --version
+  register: audit_docker_cli
+  changed_when: false
+  failed_when: audit_docker_cli.rc != 0
+
+- name: Audit (Docker) - Verify Docker Compose plugin responds
+  ansible.builtin.command:
+    cmd: docker compose version
+  register: audit_docker_compose
+  changed_when: false
+  failed_when: audit_docker_compose.rc != 0
+
+- name: Audit (Docker) - Verify Container Perimeter Isolation in nftables forward chain
+  ansible.builtin.command:
+    cmd: nft list chain inet filter forward
+  become: true
+  register: audit_docker_user_rules
+  changed_when: false
+  failed_when: >
+    'iifname "docker*"' not in audit_docker_user_rules.stdout or
+    'policy drop' not in audit_docker_user_rules.stdout

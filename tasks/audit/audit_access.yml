@@ -1,0 +1,24 @@
+---
+# tasks/audit/audit_access.yml - Access Management & SSH Hardening Verification Adapter
+- name: Audit (Access) - Verify passwordless sudo privilege escalation for automation user
+  ansible.builtin.command:
+    cmd: sudo -n whoami
+  register: audit_sudo
+  changed_when: false
+  failed_when: audit_sudo.stdout.strip() != 'root'
+
+- name: Audit (Access) - Verify SSH daemon enforces password authentication disabled
+  ansible.builtin.shell:
+    cmd: /usr/sbin/sshd -T | grep -E '^passwordauthentication no'
+  become: true
+  register: audit_ssh_password_reject
+  changed_when: false
+  failed_when: audit_ssh_password_reject.rc != 0
+
+- name: Audit (Access) - Verify SSH daemon enforces root login disabled
+  ansible.builtin.shell:
+    cmd: /usr/sbin/sshd -T | grep -E '^permitrootlogin no'
+  become: true
+  register: audit_ssh_root_reject
+  changed_when: false
+  failed_when: audit_ssh_root_reject.rc != 0

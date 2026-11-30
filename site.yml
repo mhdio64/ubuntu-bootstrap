@@ -3,12 +3,38 @@
   hosts: all
   gather_facts: true
   become: true
+
+  pre_tasks:
+    - name: Pre-flight - Assert supported Debian-family distribution
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] == 'Debian'
+          - >-
+            (ansible_facts['distribution'] == 'Ubuntu' and ansible_facts['distribution_version'] in ['22.04', '24.04']) or
+            (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] in ['11', '12'])
+        fail_msg: >-
+          Unsupported operating system: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
+          This framework strictly supports Debian 11/12 and Ubuntu 22.04/24.04.
+        success_msg: "Pre-flight OS validation verified: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+      tags:
+        - always
+
   roles:
     - role: system
+      tags:
+        - system
     - role: firewall
+      tags:
+        - firewall
     - role: ssh
+      tags:
+        - ssh
     - role: security
+      tags:
+        - security
     - role: updates
+      tags:
+        - updates
     - role: docker
       when: docker_enabled | default(false) | bool
       tags:

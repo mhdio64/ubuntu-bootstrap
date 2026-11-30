@@ -1,6 +1,6 @@
-# Ubuntu Server Bootstrap & Hardening
+# Debian-Family Server Baseline & Hardening
 
-This context defines the foundational bootstrapping, security hardening, access management, and maintenance automation for production Ubuntu servers using Ansible.
+This context defines the foundational bootstrapping, security hardening, access management, and maintenance automation for production Debian-family servers (Debian 11/12 and Ubuntu LTS 22.04/24.04) using Ansible.
 
 ## Language
 
@@ -63,4 +63,24 @@ _Avoid_: Docker firewall fix, iptables script, docker bypass patch, ufw after.ru
 **System Integrity Policy**:
 A deep module architecture combining kernel memory exploit mitigations, filesystem/network protocol driver blacklisting, Mandatory Access Control (AppArmor), audit logging (Auditd), PAM resource limits, login password hygiene, and shell session timeout enforcement behind a single intent-driven integrity contract, with dynamic seam resolution for container packet forwarding and post-deployment anti-regressive assertions.
 _Avoid_: Sysctl tweaks, security role, kernel settings
+
+**Debian-Family Baseline**:
+The unified operational and security standard spanning Debian 11 (Bullseye), Debian 12 (Bookworm), Ubuntu 22.04 LTS (Jammy), and Ubuntu 24.04 LTS (Noble) without maintaining separate platform playbooks.
+_Avoid_: Linux baseline, Debian distro fork, multi-OS script
+
+**Distro Seam**:
+The encapsulated, role-internal parameter resolution mechanism using conditional Jinja expressions within `defaults/main.yml` to adapt package repositories, service names, and unattended update origins to the active distribution without leaking OS branches into task workflows.
+_Avoid_: OS hack, if-else tasks, distro include file
+
+**Access Handshake Probe**:
+The immediate localhost authentication and privilege escalation assertion executed by `roles/bootstrap` to verify SSH key authorization and passwordless sudo capabilities before declaring bootstrap complete.
+_Avoid_: Blind bootstrap, manual ssh test, ping test
+
+**Dual-Port Migration Ingress**:
+The dynamic perimeter transition mechanism in `roles/firewall` that keeps both the active transport port and candidate service port permitted during live SSH port migration until transactional verification confirms the switch, eliminating administrative lockout deadlocks.
+_Avoid_: Manual port opening, firewall pre-open hack
+
+**Domain Verification Adapter**:
+Modular, subsystem-scoped verification task files (`tasks/audit/audit_*.yml`) providing behavioral compliance testing aligned directly with operational role tags.
+_Avoid_: Monolithic audit script, healthcheck script
 

@@ -1,0 +1,65 @@
+---
+# tasks/audit/audit_integrity.yml - System Integrity & Exploit Defense Verification Adapter
+- name: Audit (Integrity) - Verify file descriptor resource limits via active session or PAM configuration
+  ansible.builtin.shell:
+    cmd: >-
+      NOFILE_VAL=$(ulimit -Sn 2>/dev/null);
+      if [ -n "$NOFILE_VAL" ] && [ "$NOFILE_VAL" -ge 65535 ] 2>/dev/null; then
+        echo "$NOFILE_VAL";
+      else
+        grep -E -h "^\*\s+soft\s+nofile\s+[0-9]+" /etc/security/limits.d/*.conf /etc/security/limits.conf 2>/dev/null;
+      fi
+  register: audit_pam_limits
+  changed_when: false
+  failed_when: audit_pam_limits.stdout.strip() == ''
+
+- name: Audit (Integrity) - Verify session idle timeout in login shell environment
+  ansible.builtin.shell:
+    cmd: >-
+      TMOUT_VAL=$(bash -l -c 'echo $TMOUT' 2>/dev/null);
+      if [ -n "$TMOUT_VAL" ] && [ "$TMOUT_VAL" -gt 0 ] 2>/dev/null; then
+        echo "$TMOUT_VAL";
+      else
+        grep -h -E "^\s*(readonly\s+)?TMOUT=[0-9]+" /etc/profile.d/*.sh;
+      fi
+  register: audit_session_timeout
+  changed_when: false
+  failed_when: audit_session_timeout.stdout.strip() == ''
+
+- name: Audit (Integrity) - Verify AppArmor status
+  ansible.builtin.command:
+    cmd: aa-status --enabled
+  become: true
+  register: audit_apparmor
+  changed_when: false
+  failed_when: audit_apparmor.rc != 0
+
+- name: Audit (Integrity) - Verify Auditd service is active
+  ansible.builtin.command:
+    cmd: systemctl is-active auditd
+  become: true
+  register: audit_auditd
+  changed_when: false
+  failed_when: audit_auditd.stdout.strip() != 'active'
+
+- name: Audit (Integrity) - Verify Auditd rules are loaded
+  ansible.builtin.command:
+    cmd: auditctl -s
+  become: true
+  register: audit_auditctl_status
+  changed_when: false
+  failed_when: "'enabled 1' not in audit_auditctl_status.stdout"
+
+- name: Audit (Integrity) - Verify sysctl SYN cookies protection is enabled
+  ansible.builtin.command:
+    cmd: /usr/sbin/sysctl -n net.ipv4.tcp_syncookies
+  register: audit_syncookies
+  changed_when: false
+  failed_when: audit_syncookies.stdout.strip() != '1'
+
+- name: Audit (Integrity) - Verify sysctl dmesg restriction is enabled
+  ansible.builtin.command:
+    cmd: /usr/sbin/sysctl -n kernel.dmesg_restrict
+  register: audit_dmesg
+  changed_when: false
+  failed_when: audit_dmesg.stdout.strip() != '1'

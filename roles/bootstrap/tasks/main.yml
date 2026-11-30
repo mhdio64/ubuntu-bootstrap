@@ -1,9 +1,30 @@
 ---
+# -------------------------------------------------------------------------
+# Zero-Dependency Bootstrap Pre-flight
+# -------------------------------------------------------------------------
+- name: Pre-flight - Ensure Python 3, python3-apt, and sudo exist on minimal hosts
+  ansible.builtin.raw: >
+    sh -c '
+      command -v python3 >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1 && dpkg -s python3-apt >/dev/null 2>&1 && exit 0;
+      if [ "$(id -u)" -eq 0 ]; then
+        export DEBIAN_FRONTEND=noninteractive;
+        apt-get update -y && apt-get install -y --no-install-recommends python3 python3-apt sudo;
+      else
+        sudo DEBIAN_FRONTEND=noninteractive apt-get update -y && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-apt sudo;
+      fi
+    '
+  changed_when: false
+  become: false
+
+# -------------------------------------------------------------------------
+# Automation User Provisioning & Privilege Hardening
+# -------------------------------------------------------------------------
 - name: Ensure target administrative groups exist
   ansible.builtin.group:
     name: "{{ item }}"
     state: present
   loop: "{{ bootstrap_automation_user_groups }}"
+  become: true
 
 - name: Create dedicated automation user
   ansible.builtin.user:
@@ -15,6 +36,7 @@
     state: present
     password: "{{ (emergency_admin_password | password_hash('sha512', (emergency_admin_password | hash('sha256'))[:16])) if (emergency_admin_password is defined and emergency_admin_password | length > 0) else omit }}"
   no_log: "{{ true if (emergency_admin_password is defined and emergency_admin_password | length > 0) else false }}"
+  become: true
 
 - name: Set emergency console password for root during bootstrap
   ansible.builtin.user:
@@ -22,6 +44,7 @@
     password: "{{ emergency_root_password | password_hash('sha512', (emergency_root_password | hash('sha256'))[:16]) }}"
   no_log: true
   when: emergency_root_password is defined and emergency_root_password | length > 0
+  become: true
 
 - name: Deploy authorized SSH public key for automation user
   ansible.posix.authorized_key:
@@ -29,6 +52,7 @@
     state: present
     key: "{{ lookup('file', bootstrap_automation_ssh_public_key_file) }}"
     exclusive: false
+  become: true
 
 - name: Configure passwordless sudo drop-in for automation user
   ansible.builtin.copy:
@@ -38,3 +62,25 @@
     group: root
     mode: "0440"
     validate: "/usr/sbin/visudo -cf %s"
+  become: true
+
+# -------------------------------------------------------------------------
+# Access Handshake Probe
+# -------------------------------------------------------------------------
+- name: "Access Handshake: Verify automation user SSH key authentication and passwordless sudo"
+  ansible.builtin.command:
+    cmd: >
+      ssh -o BatchMode=yes
+          -o StrictHostKeyChecking=no
+          -o UserKnownHostsFile=/dev/null
+          -o ConnectTimeout=10
+          {% if bootstrap_automation_ssh_private_key_file is defined and bootstrap_automation_ssh_private_key_file %}-i {{ bootstrap_automation_ssh_private_key_file }}{% endif %}
+          -p {{ ansible_port | default(22) }}
+          {{ bootstrap_automation_user }}@{{ ansible_host | default(inventory_hostname) }}
+          'sudo -n whoami'
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  register: _bootstrap_handshake
+  failed_when: _bootstrap_handshake.stdout.strip() != 'root'
+  when: bootstrap_validate_handshake | default(true) | bool
