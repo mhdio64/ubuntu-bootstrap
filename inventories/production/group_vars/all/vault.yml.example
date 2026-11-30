@@ -2,13 +2,13 @@
 # Ansible Vault Example for Sensitive Credentials
 #
 # To create an encrypted vault file for production:
-#   ansible-vault create inventories/production/group_vars/vault.yml
+#   ansible-vault create inventories/production/group_vars/all/vault.yml
 #
 # To encrypt an existing file:
-#   ansible-vault encrypt inventories/production/group_vars/vault.yml
+#   ansible-vault encrypt inventories/production/group_vars/all/vault.yml
 #
 # To edit an encrypted file:
-#   ansible-vault edit inventories/production/group_vars/vault.yml
+#   ansible-vault edit inventories/production/group_vars/all/vault.yml
 #
 # When running playbooks, pass:
 #   --ask-vault-pass

@@ -50,7 +50,7 @@ Run these commands on your management workstation (Linux, macOS, or Windows WSL)
      ```
      *(The public key `files/ssh_keys/ansible_admin.pub` is deployed to managed targets, while the private key remains secure on your control node).*
    * **Method 2 (Use Your Existing System Key - Simpler & Recommended for Individual Use):** If you prefer connecting with your existing local SSH key (`~/.ssh/id_ed25519`):
-     - In `inventories/production/group_vars/all.yml`, point the automation public key to your personal key:
+     - In `inventories/production/group_vars/all/all.yml`, point the automation public key to your personal key:
        ```yaml
        automation_user_ssh_public_key_file: ~/.ssh/id_ed25519.pub
        ```
@@ -231,7 +231,7 @@ PASSED: Lynis Hardening Index 80 meets or exceeds the baseline threshold of 80.
 
 ## ⚙️ Configuration & Customization
 
-Environment-specific configurations are declared in `inventories/<env>/group_vars/all.yml`:
+Environment-specific configurations are declared in `inventories/<env>/group_vars/all/all.yml`:
 
 ### 1. Ingress Firewall Ports:
 To open additional ports (e.g. HTTP/HTTPS), extend the `perimeter_ingress_rules` list:
@@ -269,7 +269,7 @@ To install Docker CE and tooling:
 ansible-playbook -i inventories/production/hosts.ini site.yml -e docker_enabled=true
 ```
 
-**Persistent configuration (in `inventories/<env>/group_vars/all.yml`):**
+**Persistent configuration (in `inventories/<env>/group_vars/all/all.yml`):**
 ```yaml
 # Enable optional Docker module (ADR-0009)
 docker_enabled: true
@@ -319,7 +319,7 @@ You can securely define emergency passwords for `root` and `ansible-admin` using
 #### Setting Up Vault Passwords:
 1. Create an encrypted vault file in the inventory group variables:
    ```bash
-   ansible-vault create inventories/production/group_vars/vault.yml
+   ansible-vault create inventories/production/group_vars/all/vault.yml
    ```
 2. Enter a master vault password, then define your desired emergency passwords:
    ```yaml
@@ -328,7 +328,7 @@ You can securely define emergency passwords for `root` and `ansible-admin` using
    ```
 3. To view or modify the vault later:
    ```bash
-   ansible-vault edit inventories/production/group_vars/vault.yml
+   ansible-vault edit inventories/production/group_vars/all/vault.yml
    ```
 4. Run any playbook passing `--ask-vault-pass`:
    ```bash

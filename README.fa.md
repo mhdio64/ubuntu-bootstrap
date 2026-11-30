@@ -52,7 +52,7 @@
      *(کلید عمومی `files/ssh_keys/ansible_admin.pub` روی سرورها کپی می‌شود و کلید خصوصی نزد شما می‌ماند).*
    * **حالت ۲: استفاده از کلید استاندارد موجود روی سیستم (`~/.ssh/`):**
      اگر از قبل روی سیستم خود کلید SSH دارید (مثلاً `~/.ssh/id_ed25519` یا `~/.ssh/id_rsa`) و ترجیح می‌دهید کلید جدیدی نسازید:
-     - در فایل `inventories/production/group_vars/all.yml` مسیر کلید عمومی را به کلید سیستم تغییر دهید:
+     - در فایل `inventories/production/group_vars/all/all.yml` مسیر کلید عمومی را به کلید سیستم تغییر دهید:
        ```yaml
        automation_user_ssh_public_key_file: ~/.ssh/id_ed25519.pub
        ```
@@ -230,7 +230,7 @@ PASSED: Lynis Hardening Index 80 meets or exceeds the baseline threshold of 80.
 
 ## ⚙️ شخصی‌سازی متغیرها (تنظیمات شبکه و سرویس‌ها)
 
-تنظیمات هر محیط در فایل `inventories/<env>/group_vars/all.yml` قرار دارد:
+تنظیمات هر محیط در فایل `inventories/<env>/group_vars/all/all.yml` قرار دارد:
 
 ### ۱. اضافه کردن پورت‌های جدید در فایروال:
 برای باز کردن پورت‌های اختصاصی (مثلاً HTTP/HTTPS)، به راحتی آرایه `perimeter_ingress_rules` را گسترش دهید:
@@ -268,7 +268,7 @@ maintenance_policy:
 ansible-playbook -i inventories/production/hosts.ini site.yml -e docker_enabled=true
 ```
 
-**روش دائمی (در فایل `inventories/<env>/group_vars/all.yml`):**
+**روش دائمی (در فایل `inventories/<env>/group_vars/all/all.yml`):**
 ```yaml
 # فعال‌سازی ماژول اختیاری داکر (ADR-0009)
 docker_enabled: true
@@ -318,7 +318,7 @@ system_integrity_policy:
 #### مراحل راه‌اندازی و استفاده:
 ۱. یک فایل رمزنگاری‌شده والت درون پوشه متغیرهای اینونتوری ایجاد کنید:
    ```bash
-   ansible-vault create inventories/production/group_vars/vault.yml
+   ansible-vault create inventories/production/group_vars/all/vault.yml
    ```
 ۲. پس از تعیین یک پسورد مستر برای والت، در ویرایشگری که باز می‌شود پسوردهای اضطراری خود را بنویسید:
    ```yaml
@@ -327,7 +327,7 @@ system_integrity_policy:
    ```
 ۳. هر زمان نیاز به مشاهده یا تغییر پسوردها داشتید:
    ```bash
-   ansible-vault edit inventories/production/group_vars/vault.yml
+   ansible-vault edit inventories/production/group_vars/all/vault.yml
    ```
 ۴. هنگام اجرای پلی‌بوک‌ها، فلگ `--ask-vault-pass` را اضافه کنید:
    ```bash

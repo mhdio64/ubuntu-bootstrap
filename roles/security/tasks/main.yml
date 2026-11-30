@@ -96,14 +96,14 @@
     - name: Set emergency console password for root account
       ansible.builtin.user:
         name: root
-        password: "{{ emergency_root_password | password_hash('sha512') }}"
+        password: "{{ emergency_root_password | password_hash('sha512', (emergency_root_password | hash('sha256'))[:16]) }}"
       no_log: true
       when: emergency_root_password is defined and emergency_root_password | length > 0
 
     - name: Set emergency console password for automation user
       ansible.builtin.user:
         name: "{{ automation_user | default('ansible-admin') }}"
-        password: "{{ emergency_admin_password | password_hash('sha512') }}"
+        password: "{{ emergency_admin_password | password_hash('sha512', (emergency_admin_password | hash('sha256'))[:16]) }}"
       no_log: true
       when: emergency_admin_password is defined and emergency_admin_password | length > 0
 
