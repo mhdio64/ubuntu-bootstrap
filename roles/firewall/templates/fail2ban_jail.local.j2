@@ -6,6 +6,18 @@ maxretry = {{ perimeter_ban_policy.maxretry | default(5) }}
 backend = systemd
 banaction = nftables-multiport
 banaction_allports = nftables-allports
+{% set _combined_ignore_ips = ['127.0.0.1/8', '::1'] %}
+{% if perimeter_ban_policy.ignore_ips is defined and perimeter_ban_policy.ignore_ips %}
+{%   set _combined_ignore_ips = _combined_ignore_ips + perimeter_ban_policy.ignore_ips %}
+{% endif %}
+{% if perimeter_ignore_ips is defined and perimeter_ignore_ips %}
+{%   set _combined_ignore_ips = _combined_ignore_ips + perimeter_ignore_ips %}
+{% endif %}
+{% if (perimeter_auto_whitelist_controller | default(true) | bool) and (ansible_env is defined) and (ansible_env.SSH_CONNECTION is defined) %}
+{%   set _controller_ip = ansible_env.SSH_CONNECTION.split()[0] %}
+{%   set _combined_ignore_ips = _combined_ignore_ips + [_controller_ip] %}
+{% endif %}
+ignoreip = {{ _combined_ignore_ips | unique | join(' ') }}
 
 {% if perimeter_ban_policy.increment | default(true) %}
 bantime.increment = true

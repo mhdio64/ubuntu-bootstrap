@@ -284,7 +284,17 @@ docker_log_max_file: "3"
 docker_live_restore: true
 ```
 
-### 4. System Integrity Policy:
+### 4. Fail2ban IP Whitelisting (Anti-Lockout Protection):
+The framework automatically detects and whitelists the connecting Ansible control node IP in Fail2ban (`ignoreip`) so that automated verification audits and transient connection tests never result in a management lockout. You can also declare additional static trusted IPs or CIDR subnets:
+
+```yaml
+# Trusted IPs/subnets that Fail2ban will never ban:
+perimeter_ignore_ips:
+  - "198.51.100.25"
+  - "10.8.0.0/24"
+```
+
+### 5. System Integrity Policy:
 System defenses are configured through a declarative contract:
 ```yaml
 system_integrity_policy:

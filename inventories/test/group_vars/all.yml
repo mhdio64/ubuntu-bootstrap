@@ -40,6 +40,14 @@ perimeter_ban_policy:
   findtime: 10m
   maxretry: 5
   increment: true
+  ignore_ips:
+    - 127.0.0.1/8
+    - "::1"
+
+# Automatically whitelist the connecting Ansible control node IP in Fail2ban
+perimeter_auto_whitelist_controller: true
+# Additional custom trusted IPs/subnets to never ban:
+perimeter_ignore_ips: []
 
 # Autonomous Maintenance Policy
 maintenance_policy:

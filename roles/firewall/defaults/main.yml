@@ -14,6 +14,13 @@ perimeter_ban_policy:
   findtime: 10m
   maxretry: 5
   increment: true
+  ignore_ips:
+    - "127.0.0.1/8"
+    - "::1"
+
+# Whitelist settings
+perimeter_auto_whitelist_controller: true
+perimeter_ignore_ips: []
 
 # Internal perimeter invariants (hidden from standard caller configuration)
 perimeter_default_input_policy: drop
